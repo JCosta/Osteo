@@ -12,7 +12,8 @@
 <link rel="stylesheet" href="plg.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
-<script src="config.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
 <script src="calc.js"></script>
 <script src="db.js"></script>
 <style>
@@ -123,9 +124,7 @@ async function load(){
     return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at };
   }
   if (pid){
-    const s = await db.getSession();
-    if (!s && !db.isDemo) return fail('Sessão terminada. Entra novamente na área reservada e abre o relatório a partir da ficha do paciente.');
-    if (db.isDemo) await db.signIn('demo');
+    await db.requireAdmin();
     const p = await db.getPatient(pid);
     return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin' };
   }

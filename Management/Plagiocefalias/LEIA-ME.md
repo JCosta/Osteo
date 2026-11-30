@@ -4,28 +4,13 @@ Módulo do site `osteojoana.bistrobit.fyi` para registar medições cranianas, a
 
 | Ficheiro | Para quê |
 |---|---|
-| `index.html` | Área reservada: pacientes, medições, gráficos, previsão, links para os pais |
-| `relatorio.html` | Relatório A4 (imprimir / guardar PDF). Abre com `?p=<id>` (área reservada) ou `?t=<token>` (pais) |
+| `index.html` | Pacientes, medições, gráficos, previsão, links para os pais |
+| `relatorio.html` | Relatório A4 (imprimir / guardar PDF). Abre com `?p=<id>` (sessão da administradora) ou `?t=<token>` (pais) |
 | `calc.js` | Fórmulas, escalas de gravidade, tendência e previsão |
 | `db.js` | Acesso ao Supabase (ou modo demonstração) |
-| `config.js` | URL e chave pública do Supabase + nome da clínica |
-| `plg.css` | Estilos (mesma paleta do management.html) |
-| `supabase/schema.sql` | Tabelas, regras de segurança (RLS), bucket de fotos e função do relatório |
+| `plg.css` | Estilos |
 
-## Ativar (≈10 minutos)
-
-1. **Supabase** — no projeto (região UE, de preferência), abrir *SQL Editor* e correr `supabase/schema.sql`.
-2. *Authentication → Users → Add user*: criar o teu utilizador (email + palavra-passe forte).
-3. *Authentication → Sign In / Providers*: **desligar "Allow new users to sign up"**.
-4. No SQL Editor, tornar-te administradora:
-   ```sql
-   insert into public.plg_admins (user_id)
-   select id from auth.users where email = 'o-teu-email@exemplo.pt';
-   ```
-5. *Project Settings → API*: copiar **Project URL** e **anon public key** para `config.js`.
-6. Fazer commit da pasta `Plagiocefalia/` no repositório `JCosta/Osteo`. Fica em `https://osteojoana.bistrobit.fyi/Plagiocefalia/`.
-
-Com `config.js` vazio, as páginas abrem em **modo demonstração** (3 bebés fictícios, nada é gravado).
+Ativação, login e esquema Supabase: ver `../LEIA-ME.md` (comum a toda a Gestão).
 
 ## Fórmulas
 
@@ -38,7 +23,7 @@ Com `config.js` vazio, as páginas abrem em **modo demonstração** (3 bebés fi
 
 ## Segurança
 
-- Só utilizadores em `plg_admins` leem ou escrevem (RLS em todas as tabelas). A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
+- Só utilizadores em `admins` leem ou escrevem (RLS em todas as tabelas). A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
 - Os pais só veem dados através da função `plg_get_report(token)`: um token aleatório de 64 caracteres, com validade e revogável. Recebem apenas o nome, a data de nascimento, as medições e as notas para os pais. Nunca recebem notas internas, contactos ou fotos.
 - As fotos ficam num bucket privado (`plg-photos`) e só abrem com URLs assinados de 10 minutos.
 - Todas as páginas têm `noindex`. O relatório usa `no-referrer` para o token não sair noutros pedidos.

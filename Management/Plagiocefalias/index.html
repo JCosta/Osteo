@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="plg.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
-<script src="config.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
 <script src="calc.js"></script>
 <script src="db.js"></script>
 </head>
@@ -27,26 +28,14 @@
 </header>
 
 <nav class="view-tabs">
-  <a class="view-tab" href="/Vouchers/management.html">Vales</a>
-  <a class="view-tab" href="/Osteo/AppointmentManagement/appointments.html">Marcações</a>
+  <a class="view-tab" href="../">← Painel</a>
+  <a class="view-tab" href="../Vouchers/">Vales</a>
   <a class="view-tab active" href="./">Plagiocefalias</a>
 </nav>
 
 <div class="demo-banner hidden" id="demo-banner">
-  <b>Modo demonstração</b> — dados fictícios, nada é gravado. Preenche <code>config.js</code> com os dados do Supabase para ativar.
+  <b>Modo demonstração</b> — dados fictícios, nada é gravado. Preenche <code>Management/shared/config.js</code> com os dados do Supabase para ativar.
 </div>
-
-<!-- LOGIN -->
-<section id="login-view" class="hidden">
-  <form class="login" id="login-form">
-    <h2>Área reservada</h2>
-    <p>Acesso exclusivo da osteopata.</p>
-    <label class="f">Email<input type="email" id="login-email" autocomplete="username" required></label>
-    <label class="f">Palavra-passe<input type="password" id="login-pass" autocomplete="current-password" required></label>
-    <button class="btn" type="submit" id="login-btn">Entrar</button>
-    <div class="modal-error" id="login-error"></div>
-  </form>
-</section>
 
 <!-- LISTA -->
 <section id="list-view" class="wrap hidden">
@@ -85,30 +74,21 @@ const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.g
 let patients = [], filter = 'active', current = null, charts = [];
 
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
-function show(id){ ['login-view','list-view','detail-view'].forEach(v => $('#'+v).classList.toggle('hidden', v!==id)); }
+function show(id){ ['list-view','detail-view'].forEach(v => $('#'+v).classList.toggle('hidden', v!==id)); }
 const primaryMetric = p => p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
 const badge = cls => cls ? `<span class="badge" style="background:${cls.bg};color:${cls.color}">${esc(cls.short || cls.label)}</span>` : '<span class="badge" style="background:#eee">—</span>';
 const trendHtml = t => t && t.key !== 'na' ? `<span class="trend ${t.key}">${t.icon} ${t.label}</span>` : '<span class="trend na">—</span>';
 
-/* ---------------- AUTENTICAÇÃO ---------------- */
+/* ---------------- AUTENTICAÇÃO (login comum na página de Gestão) ---------------- */
 async function boot(){
-  if (db.isDemo){ $('#demo-banner').classList.remove('hidden'); await db.signIn('demo'); }
-  const s = await db.getSession();
-  if (!s) return showLogin();
-  if (!(await db.isAdmin())){ await db.signOut(); return showLogin('Esta conta não tem permissões de administração.'); }
-  $('#who').textContent = db.isDemo ? 'demonstração' : (s.user && s.user.email) || '';
+  if (db.isDemo) $('#demo-banner').classList.remove('hidden');
+  const s = await db.requireAdmin();
+  $('#who').textContent = db.isDemo ? 'demonstração' : (s && s.user && s.user.email) || '';
   $('#top-actions').classList.remove('hidden');
   await loadPatients();
   route();
 }
-function showLogin(msg){ show('login-view'); $('#top-actions').classList.add('hidden'); $('#login-error').textContent = msg || ''; }
-$('#login-form').addEventListener('submit', async e => {
-  e.preventDefault(); const btn = $('#login-btn'); btn.disabled = true; $('#login-error').textContent='';
-  try { await db.signIn($('#login-email').value.trim(), $('#login-pass').value); $('#login-pass').value=''; await boot(); }
-  catch(err){ $('#login-error').textContent = /invalid/i.test(err.message) ? 'Email ou palavra-passe incorretos.' : err.message; }
-  finally { btn.disabled = false; }
-});
-$('#btn-logout').addEventListener('click', async () => { await db.signOut(); location.hash=''; if (db.isDemo) location.reload(); else showLogin(); });
+$('#btn-logout').addEventListener('click', () => db.signOut());
 
 /* ---------------- ROTAS ---------------- */
 window.addEventListener('hashchange', route);

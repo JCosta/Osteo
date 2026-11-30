@@ -1,8 +1,7 @@
 /* Camada de dados: Supabase (produção) ou memória (modo demonstração). */
 (function (global) {
   'use strict';
-  const cfg = global.PLG_CONFIG || {};
-  const isDemo = !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY;
+  const isDemo = !(global.MGMT && global.MGMT.configured);
   const BUCKET = 'plg-photos';
 
   /* ---------- Compressão de fotos (máx. 1600 px, JPEG) ---------- */
@@ -18,17 +17,14 @@
 
   /* =================== SUPABASE =================== */
   function supabaseDb() {
-    const sb = global.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'plg-auth' },
-    });
+    const sb = global.MGMT.sb;
     const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 
     return {
       isDemo: false,
-      async getSession() { return (await sb.auth.getSession()).data.session; },
-      async signIn(email, password) { return must(await sb.auth.signInWithPassword({ email, password })); },
-      async signOut() { await sb.auth.signOut(); },
-      async isAdmin() { const r = await sb.rpc('plg_is_admin'); return !r.error && r.data === true; },
+      async getSession() { return global.MGMT.session(); },
+      async requireAdmin() { return global.MGMT.requireAdmin(); },
+      async signOut() { return global.MGMT.signOut(); },
 
       async listPatients() {
         const patients = must(await sb.from('plg_patients').select('*').order('name'));
@@ -126,9 +122,8 @@
     return {
       isDemo: true,
       async getSession() { return session; },
-      async signIn(email) { session = { user: { email: email || 'demo@exemplo.pt' } }; return session; },
-      async signOut() { session = null; },
-      async isAdmin() { return true; },
+      async requireAdmin() { session = session || { user: { email: 'demonstração' } }; return session; },
+      async signOut() { location.reload(); },
       async listPatients() {
         return wait(clone(state.patients).sort((a, b) => a.name.localeCompare(b.name))
           .map(p => Object.assign(p, { measurements: clone(state.measurements.filter(m => m.patient_id === p.id)) })));

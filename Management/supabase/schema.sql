@@ -6,23 +6,24 @@
 
 -- ---------- Administradores (comum a Vouchers e Plagiocefalias) ------
 -- Só utilizadores listados aqui podem ler/escrever dados de gestão.
-create table if not exists public.admins (
+create table if not exists public.osteo_admins (
   user_id uuid primary key references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
-alter table public.admins enable row level security;
+alter table public.osteo_admins enable row level security;
+revoke all on public.osteo_admins from anon, authenticated;
 -- (sem policies: ninguém lê/escreve esta tabela pela API; gere-se no SQL Editor)
 
-create or replace function public.is_admin()
+create or replace function public.osteo_is_admin()
 returns boolean
 language sql stable security definer
 set search_path = public
 as $$
-  select exists (select 1 from public.admins where user_id = auth.uid());
+  select exists (select 1 from public.osteo_admins where user_id = auth.uid());
 $$;
 
 -- ---------- updated_at automático --------------------------------------
-create or replace function public.touch_updated_at()
+create or replace function public.osteo_touch_updated_at()
 returns trigger language plpgsql as $$
 begin new.updated_at := now(); return new; end; $$;
 
@@ -32,7 +33,7 @@ begin new.updated_at := now(); return new; end; $$;
 
 -- Configuração (tipos de consulta, clínicas, terapeutas, validades).
 -- Uma linha por chave; a chave 'vouchers' guarda o antigo config.json.
-create table if not exists public.app_config (
+create table if not exists public.osteo_config (
   key        text primary key,
   value      jsonb not null,
   updated_at timestamptz not null default now()
@@ -40,7 +41,7 @@ create table if not exists public.app_config (
 
 -- Registo dos vales emitidos. "data" guarda a entrada completa
 -- (para, de, serviço, estado, agendamento, notas...).
-create table if not exists public.vouchers (
+create table if not exists public.osteo_vouchers (
   id         uuid primary key default gen_random_uuid(),
   clinic_id  text not null,
   filename   text not null,
@@ -49,28 +50,28 @@ create table if not exists public.vouchers (
   updated_at timestamptz not null default now(),
   unique (clinic_id, filename)
 );
-create index if not exists vouchers_clinic_idx on public.vouchers (clinic_id);
+create index if not exists osteo_vouchers_clinic_idx on public.osteo_vouchers (clinic_id);
 
-drop trigger if exists app_config_touch on public.app_config;
-create trigger app_config_touch before update on public.app_config
-  for each row execute function public.touch_updated_at();
-drop trigger if exists vouchers_touch on public.vouchers;
-create trigger vouchers_touch before update on public.vouchers
-  for each row execute function public.touch_updated_at();
+drop trigger if exists osteo_config_touch on public.osteo_config;
+create trigger osteo_config_touch before update on public.osteo_config
+  for each row execute function public.osteo_touch_updated_at();
+drop trigger if exists osteo_vouchers_touch on public.osteo_vouchers;
+create trigger osteo_vouchers_touch before update on public.osteo_vouchers
+  for each row execute function public.osteo_touch_updated_at();
 
-alter table public.app_config enable row level security;
-alter table public.vouchers   enable row level security;
-revoke all on public.app_config, public.vouchers from anon;
+alter table public.osteo_config enable row level security;
+alter table public.osteo_vouchers   enable row level security;
+revoke all on public.osteo_config, public.osteo_vouchers from anon;
 
-drop policy if exists app_config_admin on public.app_config;
-create policy app_config_admin on public.app_config
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
-drop policy if exists vouchers_admin on public.vouchers;
-create policy vouchers_admin on public.vouchers
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+drop policy if exists osteo_config_admin on public.osteo_config;
+create policy osteo_config_admin on public.osteo_config
+  for all to authenticated using (public.osteo_is_admin()) with check (public.osteo_is_admin());
+drop policy if exists osteo_vouchers_admin on public.osteo_vouchers;
+create policy osteo_vouchers_admin on public.osteo_vouchers
+  for all to authenticated using (public.osteo_is_admin()) with check (public.osteo_is_admin());
 
 -- Configuração inicial (cópia do antigo Vouchers/data/config.json).
-insert into public.app_config (key, value) values ('vouchers', $cfg$
+insert into public.osteo_config (key, value) values ('vouchers', $cfg$
 {
   "services": [
     {
@@ -238,10 +239,10 @@ create index if not exists plg_shares_patient_idx on public.plg_shares (patient_
 
 drop trigger if exists plg_patients_touch on public.plg_patients;
 create trigger plg_patients_touch before update on public.plg_patients
-  for each row execute function public.touch_updated_at();
+  for each row execute function public.osteo_touch_updated_at();
 drop trigger if exists plg_measurements_touch on public.plg_measurements;
 create trigger plg_measurements_touch before update on public.plg_measurements
-  for each row execute function public.touch_updated_at();
+  for each row execute function public.osteo_touch_updated_at();
 
 -- ---------- Row Level Security -----------------------------------------
 alter table public.plg_patients     enable row level security;
@@ -253,15 +254,15 @@ revoke all on public.plg_patients, public.plg_measurements, public.plg_shares fr
 
 drop policy if exists plg_patients_admin on public.plg_patients;
 create policy plg_patients_admin on public.plg_patients
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+  for all to authenticated using (public.osteo_is_admin()) with check (public.osteo_is_admin());
 
 drop policy if exists plg_measurements_admin on public.plg_measurements;
 create policy plg_measurements_admin on public.plg_measurements
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+  for all to authenticated using (public.osteo_is_admin()) with check (public.osteo_is_admin());
 
 drop policy if exists plg_shares_admin on public.plg_shares;
 create policy plg_shares_admin on public.plg_shares
-  for all to authenticated using (public.is_admin()) with check (public.is_admin());
+  for all to authenticated using (public.osteo_is_admin()) with check (public.osteo_is_admin());
 
 -- ---------- Relatório público por token (só leitura) -------------------
 -- Devolve APENAS o necessário para o relatório dos pais:
@@ -321,27 +322,28 @@ on conflict (id) do nothing;
 
 drop policy if exists plg_photos_admin_select on storage.objects;
 create policy plg_photos_admin_select on storage.objects for select to authenticated
-  using (bucket_id = 'plg-photos' and public.is_admin());
+  using (bucket_id = 'plg-photos' and public.osteo_is_admin());
 drop policy if exists plg_photos_admin_insert on storage.objects;
 create policy plg_photos_admin_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'plg-photos' and public.is_admin());
+  with check (bucket_id = 'plg-photos' and public.osteo_is_admin());
 drop policy if exists plg_photos_admin_update on storage.objects;
 create policy plg_photos_admin_update on storage.objects for update to authenticated
-  using (bucket_id = 'plg-photos' and public.is_admin());
+  using (bucket_id = 'plg-photos' and public.osteo_is_admin());
 drop policy if exists plg_photos_admin_delete on storage.objects;
 create policy plg_photos_admin_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'plg-photos' and public.is_admin());
+  using (bucket_id = 'plg-photos' and public.osteo_is_admin());
 
-revoke all on function public.is_admin() from public, anon;
-grant execute on function public.is_admin() to authenticated;
+revoke all on function public.osteo_is_admin() from public, anon;
+grant execute on function public.osteo_is_admin() to authenticated;
 
 -- =====================================================================
 --  DEPOIS de correr este script:
 --  1) Authentication → Users → "Add user" com o teu email + password
---  2) Authentication → Sign In / Providers → desligar "Allow new users to sign up"
+--  2) Se a outra app do projeto não precisar de registos públicos:
+--     Authentication → Sign In / Providers → desligar "Allow new users to sign up"
 --  3) Tornar-te admin (substitui o email):
---       insert into public.admins (user_id)
+--       insert into public.osteo_admins (user_id)
 --       select id from auth.users where email = 'o-teu-email@exemplo.pt';
---  4) Edge Function "publish-voucher" (publica o ficheiro HTML do vale no
+--  4) Edge Function "osteo-publish-voucher" (publica o ficheiro HTML do vale no
 --     GitHub Pages sem o token sair do servidor) — ver LEIA-ME.md.
 -- =====================================================================

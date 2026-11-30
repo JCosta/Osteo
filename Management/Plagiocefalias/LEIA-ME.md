@@ -23,7 +23,7 @@ Ativação, login e esquema Supabase: ver `../LEIA-ME.md` (comum a toda a Gestã
 
 ## Segurança
 
-- Só utilizadores em `admins` leem ou escrevem (RLS em todas as tabelas). A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
+- Só utilizadores em `osteo_admins` leem ou escrevem (RLS em todas as tabelas). A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
 - Os pais só veem dados através da função `plg_get_report(token)`: um token aleatório de 64 caracteres, com validade e revogável. Recebem apenas o nome, a data de nascimento, as medições e as notas para os pais. Nunca recebem notas internas, contactos ou fotos.
 - As fotos ficam num bucket privado (`plg-photos`) e só abrem com URLs assinados de 10 minutos.
 - Todas as páginas têm `noindex`. O relatório usa `no-referrer` para o token não sair noutros pedidos.

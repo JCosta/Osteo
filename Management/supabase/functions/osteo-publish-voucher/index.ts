@@ -1,4 +1,4 @@
-// Supabase Edge Function: publish-voucher
+// Supabase Edge Function: osteo-publish-voucher
 // Publica (cria ou atualiza) o ficheiro HTML de um vale no repositório do
 // GitHub Pages. O token do GitHub fica APENAS aqui, como "secret" do Supabase;
 // o browser só envia o pedido com a sessão da administradora.
@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: auth } },
   });
-  const { data: isAdmin, error: adminErr } = await sb.rpc("is_admin");
+  const { data: isAdmin, error: adminErr } = await sb.rpc("osteo_is_admin");
   if (adminErr || isAdmin !== true) return json({ error: "Sem permissão." }, 403, origin);
 
   // 2) Validar pedido

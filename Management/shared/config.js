@@ -1,0 +1,19 @@
+/* Configuração comum da área de Gestão (Vouchers + Plagiocefalias).
+ * A "anon key" do Supabase é pública por natureza: a segurança vem das
+ * regras RLS em supabase/schema.sql (só administradoras leem/escrevem).
+ * Com SUPABASE_URL vazio, as Plagiocefalias abrem em MODO DEMONSTRAÇÃO
+ * e os Vouchers ficam indisponíveis.
+ */
+window.MGMT_CONFIG = {
+  SUPABASE_URL: '',        // ex.: 'https://abcdxyz.supabase.co'
+  SUPABASE_ANON_KEY: '',   // Project Settings → API → anon public
+
+  // Endereço público onde os vales publicados ficam acessíveis
+  PAGES_BASE: 'https://osteojoana.bistrobit.fyi',
+
+  CLINIC_NAME: 'Joana Teixeira',
+  CLINIC_SUBTITLE: 'Osteopatia Pediátrica',
+  CLINIC_CONTACT: '',      // ex.: 'osteojoana.bistrobit.fyi · 912 345 678'
+  SHARE_DAYS_DEFAULT: 90,  // validade por omissão dos links de relatório para os pais
+};
+window.PLG_CONFIG = window.MGMT_CONFIG;

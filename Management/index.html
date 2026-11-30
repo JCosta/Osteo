@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Gestão · Joana Teixeira Osteopata</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="shared/config.js"></script>
+<script src="shared/auth.js"></script>
+<style>
+  :root{
+    --cream:#FBF5EA; --paper:#FFFDF8; --sage:#5C7A5E; --sage-dk:#33452F;
+    --apricot:#E2985F; --sky:#B9CDCB; --blue:#5C7FA6;
+    --shadow:0 14px 30px -22px rgba(51,69,47,.35);
+  }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--cream); font-family:'Inter',sans-serif; color:var(--sage-dk); min-height:100vh; display:flex; flex-direction:column; }
+  header{ padding:3rem 1.5rem 1.5rem; text-align:center; }
+  .mark{ width:56px; height:56px; border-radius:50%; background:var(--sage); color:var(--cream); display:inline-flex; align-items:center; justify-content:center; font-family:'Fraunces',serif; font-size:1.4rem; font-weight:600; margin-bottom:.8rem; }
+  h1{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.8rem; margin:0; }
+  header p{ font-size:.9rem; opacity:.7; margin:.4rem 0 0; }
+
+  main{ flex:1; width:100%; max-width:900px; margin:0 auto; padding:1rem 1.5rem 3rem; }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:1.3rem; }
+  @media(max-width:680px){ .grid{ grid-template-columns:1fr; } main{ padding:.5rem 1rem 2rem; } header{ padding-top:2rem; } }
+
+  .module{ background:var(--paper); border-radius:20px; padding:1.6rem 1.6rem 1.3rem; box-shadow:var(--shadow);
+    display:flex; flex-direction:column; gap:.9rem; border:1px solid transparent; transition:border-color .15s, transform .15s; text-decoration:none; color:inherit; }
+  .module:hover{ border-color:var(--sky); transform:translateY(-2px); }
+  .module .icon{ width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:1.5rem; }
+  .module h2{ font-family:'Fraunces',serif; color:var(--sage-dk); font-weight:600; font-size:1.35rem; margin:0; }
+  .module p{ margin:0; font-size:.86rem; line-height:1.5; opacity:.8; }
+  .module ul{ margin:0; padding-left:1.1rem; font-size:.8rem; line-height:1.6; opacity:.8; }
+  .actions{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:auto; padding-top:.4rem; }
+  .btn{ border:none; border-radius:999px; padding:.55rem 1.1rem; font-size:.8rem; text-decoration:none; background:var(--sage); color:var(--cream); white-space:nowrap; }
+  .btn.alt{ background:var(--paper); color:var(--sage-dk); border:1px solid var(--sky); }
+  .btn:hover{ filter:brightness(.94); }
+
+  .userbar{ position:absolute; top:1.5rem; right:1.5rem; display:flex; gap:.6rem; align-items:center; font-size:.75rem; }
+  .userbar span{ opacity:.65; }
+  .userbar button{ background:var(--paper); border:1px solid var(--sky); border-radius:999px; padding:.4rem .9rem; font-size:.75rem; cursor:pointer; color:var(--sage-dk); font-family:inherit; }
+  @media(max-width:680px){ .userbar{ position:static; justify-content:center; margin-bottom:.5rem; } }
+  .login{ max-width:380px; margin:1rem auto 3rem; background:var(--paper); border-radius:20px; padding:2rem; box-shadow:var(--shadow); }
+  .login h2{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; margin:0 0 .3rem; text-align:center; font-size:1.3rem; }
+  .login p{ text-align:center; font-size:.82rem; opacity:.7; margin:0 0 1.4rem; }
+  .login label{ display:flex; flex-direction:column; gap:.3rem; font-size:.78rem; font-weight:500; margin-bottom:.9rem; }
+  .login input{ padding:.7rem .8rem; border:1px solid var(--sky); border-radius:10px; background:var(--cream); font-family:inherit; font-size:.95rem; color:var(--sage-dk); }
+  .login input:focus{ outline:2px solid rgba(92,122,94,.35); border-color:var(--sage); }
+  .login button{ width:100%; border:none; border-radius:999px; padding:.8rem; background:var(--sage); color:var(--cream); font-size:.92rem; cursor:pointer; font-family:inherit; }
+  .login button:disabled{ opacity:.6; }
+  .err{ color:#C0604A; font-size:.8rem; margin-top:.7rem; min-height:1em; text-align:center; }
+  .notice{ max-width:520px; margin:0 auto 1.5rem; background:#FFF3E3; border:1px dashed var(--apricot); color:#8a5428; border-radius:12px; padding:.7rem 1rem; font-size:.8rem; text-align:center; }
+  .hidden{ display:none !important; }
+  footer{ text-align:center; font-size:.72rem; opacity:.55; padding:1.5rem; }
+</style>
+</head>
+<body>
+<div class="userbar hidden" id="userbar"><span id="who"></span><button id="btn-logout">Sair</button></div>
+<header>
+  <div class="mark">JT</div>
+  <h1>Gestão</h1>
+  <p>Joana Teixeira · Osteopatia</p>
+</header>
+
+<main>
+  <div class="notice hidden" id="notice">O Supabase ainda não está configurado (<code>shared/config.js</code>). As Plagiocefalias abrem em modo demonstração; os Vouchers ficam indisponíveis até lá.</div>
+
+  <form class="login hidden" id="login">
+    <h2>Área reservada</h2>
+    <p>Entra com o teu email e palavra-passe.</p>
+    <label>Email<input type="email" id="email" autocomplete="username" required></label>
+    <label>Palavra-passe<input type="password" id="pass" autocomplete="current-password" required></label>
+    <button type="submit" id="btn-login">Entrar</button>
+    <div class="err" id="err"></div>
+  </form>
+
+  <div class="grid hidden" id="modules">
+    <section class="module">
+      <div class="icon" style="background:#FAEBD3">🎁</div>
+      <h2>Vouchers</h2>
+      <p>Vales de oferta: emitir, acompanhar o estado e configurar clínicas, serviços e terapeutas.</p>
+      <ul>
+        <li>Emitidos, pendentes, agendados e utilizados</li>
+        <li>Gerador de vales com publicação direta</li>
+      </ul>
+      <div class="actions">
+        <a class="btn" href="Vouchers/">Abrir gestão de vales</a>
+        <a class="btn alt" href="Vouchers/generator.html">+ Criar vale</a>
+      </div>
+    </section>
+
+    <section class="module">
+      <div class="icon" style="background:#E3EBDF">📈</div>
+      <h2>Plagiocefalias</h2>
+      <p>Evolução craniana dos bebés: medições, gráficos, previsão e relatórios para os pais.</p>
+      <ul>
+        <li>CVAI e índice cefálico calculados automaticamente</li>
+        <li>Relatório em PDF e link privado para os pais</li>
+      </ul>
+      <div class="actions">
+        <a class="btn" href="Plagiocefalias/">Abrir plagiocefalias</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>Área reservada · acesso com email e palavra-passe</footer>
+
+<script>
+(async function(){
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  // só aceita redirecionar para dentro da área de gestão
+  const nextRaw = params.get('next') || '';
+  const base = new URL(MGMT.hubUrl).pathname;
+  const next = nextRaw.startsWith(base) && !nextRaw.startsWith('//') ? nextRaw : null;
+
+  function showModules(email){
+    $('login').classList.add('hidden');
+    $('modules').classList.remove('hidden');
+    if (email){ $('who').textContent = email; $('userbar').classList.remove('hidden'); }
+  }
+
+  $('btn-logout').addEventListener('click', () => MGMT.signOut());
+
+  if (!MGMT.configured){ $('notice').classList.remove('hidden'); showModules(null); return; }
+
+  const s = await MGMT.session();
+  if (s && await MGMT.isAdmin()){
+    if (next) return location.replace(next);
+    return showModules(s.user.email);
+  }
+  $('login').classList.remove('hidden');
+  $('email').focus();
+
+  $('login').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('btn-login').disabled = true; $('err').textContent = '';
+    try {
+      const sess = await MGMT.signIn($('email').value.trim(), $('pass').value);
+      $('pass').value = '';
+      if (next) return location.replace(next);
+      showModules(sess.user.email);
+    } catch(err){
+      $('err').textContent = /invalid/i.test(err.message) ? 'Email ou palavra-passe incorretos.' : err.message;
+    } finally { $('btn-login').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

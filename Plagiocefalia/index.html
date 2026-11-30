@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Evolução Craniana · Plagiocefalias</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="plg.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script src="config.js"></script>
+<script src="calc.js"></script>
+<script src="db.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-actions hidden" id="top-actions">
+    <span class="who" id="who"></span>
+    <button class="btn ghost sm" id="btn-logout">Sair</button>
+  </div>
+  <h1>Evolução Craniana</h1>
+  <p>Registo e acompanhamento de plagiocefalias e braquicefalias.</p>
+</header>
+
+<nav class="view-tabs">
+  <a class="view-tab" href="/Vouchers/management.html">Vales</a>
+  <a class="view-tab" href="/Osteo/AppointmentManagement/appointments.html">Marcações</a>
+  <a class="view-tab active" href="./">Plagiocefalias</a>
+</nav>
+
+<div class="demo-banner hidden" id="demo-banner">
+  <b>Modo demonstração</b> — dados fictícios, nada é gravado. Preenche <code>config.js</code> com os dados do Supabase para ativar.
+</div>
+
+<!-- LOGIN -->
+<section id="login-view" class="hidden">
+  <form class="login" id="login-form">
+    <h2>Área reservada</h2>
+    <p>Acesso exclusivo da osteopata.</p>
+    <label class="f">Email<input type="email" id="login-email" autocomplete="username" required></label>
+    <label class="f">Palavra-passe<input type="password" id="login-pass" autocomplete="current-password" required></label>
+    <button class="btn" type="submit" id="login-btn">Entrar</button>
+    <div class="modal-error" id="login-error"></div>
+  </form>
+</section>
+
+<!-- LISTA -->
+<section id="list-view" class="wrap hidden">
+  <div class="cards">
+    <div class="card center"><div class="num" id="k-active">—</div><div class="lbl">Pacientes ativos</div></div>
+    <div class="card center"><div class="num" id="k-up" style="color:var(--sage)">—</div><div class="lbl">A melhorar</div></div>
+    <div class="card center"><div class="num" id="k-flat" style="color:#8a7a52">—</div><div class="lbl">Estáveis</div></div>
+    <div class="card center"><div class="num" id="k-down" style="color:var(--red)">—</div><div class="lbl">A piorar</div></div>
+  </div>
+  <div class="toolbar">
+    <div class="tabs" id="filter-tabs">
+      <button class="tab active" data-f="active">Em acompanhamento</button>
+      <button class="tab" data-f="archived">Alta / arquivados</button>
+      <button class="tab" data-f="all">Todos</button>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;flex:1;justify-content:flex-end">
+      <input class="search" id="search" type="search" placeholder="Procurar paciente…">
+      <button class="btn apricot" id="btn-new-patient">+ Novo paciente</button>
+    </div>
+  </div>
+  <div id="patient-grid" class="patient-grid"></div>
+</section>
+
+<!-- DETALHE -->
+<section id="detail-view" class="wrap hidden"></section>
+
+<div id="modal-root"></div>
+
+<script>
+(function(){
+'use strict';
+const db = window.PLG_DB, P = window.PLG, CFG = window.PLG_CONFIG || {};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+let patients = [], filter = 'active', current = null, charts = [];
+
+function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
+function show(id){ ['login-view','list-view','detail-view'].forEach(v => $('#'+v).classList.toggle('hidden', v!==id)); }
+const primaryMetric = p => p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
+const badge = cls => cls ? `<span class="badge" style="background:${cls.bg};color:${cls.color}">${esc(cls.short || cls.label)}</span>` : '<span class="badge" style="background:#eee">—</span>';
+const trendHtml = t => t && t.key !== 'na' ? `<span class="trend ${t.key}">${t.icon} ${t.label}</span>` : '<span class="trend na">—</span>';
+
+/* ---------------- AUTENTICAÇÃO ---------------- */
+async function boot(){
+  if (db.isDemo){ $('#demo-banner').classList.remove('hidden'); await db.signIn('demo'); }
+  const s = await db.getSession();
+  if (!s) return showLogin();
+  if (!(await db.isAdmin())){ await db.signOut(); return showLogin('Esta conta não tem permissões de administração.'); }
+  $('#who').textContent = db.isDemo ? 'demonstração' : (s.user && s.user.email) || '';
+  $('#top-actions').classList.remove('hidden');
+  await loadPatients();
+  route();
+}
+function showLogin(msg){ show('login-view'); $('#top-actions').classList.add('hidden'); $('#login-error').textContent = msg || ''; }
+$('#login-form').addEventListener('submit', async e => {
+  e.preventDefault(); const btn = $('#login-btn'); btn.disabled = true; $('#login-error').textContent='';
+  try { await db.signIn($('#login-email').value.trim(), $('#login-pass').value); $('#login-pass').value=''; await boot(); }
+  catch(err){ $('#login-error').textContent = /invalid/i.test(err.message) ? 'Email ou palavra-passe incorretos.' : err.message; }
+  finally { btn.disabled = false; }
+});
+$('#btn-logout').addEventListener('click', async () => { await db.signOut(); location.hash=''; if (db.isDemo) location.reload(); else showLogin(); });
+
+/* ---------------- ROTAS ---------------- */
+window.addEventListener('hashchange', route);
+function route(){
+  const m = location.hash.match(/^#p=(.+)$/);
+  if (m) openPatient(decodeURIComponent(m[1])); else { show('list-view'); renderList(); }
+}
+
+/* ---------------- LISTA ---------------- */
+async function loadPatients(){
+  $('#patient-grid').innerHTML = '<div class="loading">A carregar pacientes…</div>';
+  try { patients = await db.listPatients(); }
+  catch(err){ $('#patient-grid').innerHTML = `<div class="error">Erro ao carregar: ${esc(err.message)}</div>`; patients = []; }
+}
+function patientStatus(p){
+  const rows = P.series(p, p.measurements || []);
+  const last = rows[rows.length-1];
+  const metric = primaryMetric(p);
+  return { rows, last, metric, trend: last ? (metric === 'ci' ? last.ciTrend : last.cvaiTrend) : null };
+}
+function renderList(){
+  const active = patients.filter(p => !p.archived);
+  const st = active.map(patientStatus);
+  $('#k-active').textContent = active.length;
+  $('#k-up').textContent = st.filter(s => s.trend && s.trend.key==='up').length;
+  $('#k-flat').textContent = st.filter(s => s.trend && s.trend.key==='flat').length;
+  $('#k-down').textContent = st.filter(s => s.trend && s.trend.key==='down').length;
+
+  const q = $('#search').value.trim().toLowerCase();
+  const list = patients.filter(p => (filter==='all' || (filter==='archived') === !!p.archived) && (!q || p.name.toLowerCase().includes(q) || (p.guardian_name||'').toLowerCase().includes(q)));
+  const grid = $('#patient-grid');
+  if (!list.length){ grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${patients.length ? 'Nenhum paciente corresponde ao filtro.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`; return; }
+  grid.innerHTML = list.map(p => {
+    const s = patientStatus(p), l = s.last;
+    const today = todayISO();
+    return `<div class="pcard" data-id="${esc(p.id)}" tabindex="0">
+      <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:flex-start">
+        <div><div class="name">${esc(p.name)}</div><div class="meta">${P.formatAge(p.birth_date, today)} · ${esc(P.DIAGNOSIS[p.diagnosis]||'')}</div></div>
+        ${p.archived ? '<span class="badge" style="background:#eee">Alta</span>' : trendHtml(s.trend)}
+      </div>
+      <div class="vals">
+        <div class="val"><div class="n" style="color:${l&&l.cvaiClass?l.cvaiClass.color:'inherit'}">${l?P.fmt(l.cvai,1)+'%':'—'}</div><div class="l">CVAI</div></div>
+        <div class="val"><div class="n" style="color:${l&&l.ciClass?l.ciClass.color:'inherit'}">${l?P.fmt(l.ci,1):'—'}</div><div class="l">Índ. cefálico</div></div>
+        <div style="margin-left:auto;display:flex;flex-direction:column;gap:.25rem;align-items:flex-end">${l?badge(l.cvaiClass):''}${l&&l.ci!=null?badge(l.ciClass):''}</div>
+      </div>
+      <div class="foot"><span>${s.rows.length} ${s.rows.length===1?'medição':'medições'}</span><span>${l ? 'Última: '+P.formatDate(l.measured_on)+' ('+P.daysBetween(l.measured_on, today)+' dias)' : 'Sem medições'}</span></div>
+    </div>`;
+  }).join('');
+}
+$('#patient-grid').addEventListener('click', e => { const c = e.target.closest('.pcard'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); });
+$('#patient-grid').addEventListener('keydown', e => { if (e.key==='Enter'){ const c = e.target.closest('.pcard'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); } });
+$('#filter-tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filter-tabs .tab').forEach(t => t.classList.toggle('active', t===b)); renderList(); });
+$('#search').addEventListener('input', renderList);
+$('#btn-new-patient').addEventListener('click', () => patientModal());
+
+/* ---------------- DETALHE ---------------- */
+async function openPatient(id){
+  show('detail-view');
+  const v = $('#detail-view');
+  v.innerHTML = '<div class="loading">A carregar…</div>';
+  try { current = await db.getPatient(id); }
+  catch(err){ v.innerHTML = `<button class="back" onclick="location.hash=''">← Voltar</button><div class="error">${esc(err.message)}</div>`; return; }
+  renderDetail();
+}
+function destroyCharts(){ charts.forEach(c => c && c.destroy()); charts = []; }
+
+function renderDetail(){
+  destroyCharts();
+  const p = current, rows = P.series(p, p.measurements), last = rows[rows.length-1];
+  const sum = P.summary(rows), metric = primaryMetric(p);
+  const projC = P.projection(p, rows, 'cvai'), projI = P.projection(p, rows, 'ci');
+  const proj = metric === 'ci' ? projI : projC;
+  const today = todayISO();
+  const v = $('#detail-view');
+
+  const kpis = last ? `
+    <div class="cards">
+      <div class="card">
+        <div class="lbl">CVAI atual</div>
+        <div class="num" style="color:${last.cvaiClass.color}">${P.fmt(last.cvai,2)}%</div>
+        <div class="sub">${badge(last.cvaiClass)} · CVA ${P.fmt(last.cva,1)} mm</div>
+        ${last.flatSide ? `<div class="sub">Achatamento occipital <b>${last.flatSide}</b> (sugerido)</div>` : ''}
+      </div>
+      <div class="card">
+        <div class="lbl">Índice cefálico atual</div>
+        <div class="num" style="color:${last.ciClass?last.ciClass.color:'inherit'}">${P.fmt(last.ci,1)}</div>
+        <div class="sub">${badge(last.ciClass)} <span style="opacity:.7">ref. 75–85</span></div>
+      </div>
+      <div class="card">
+        <div class="lbl">Desde a 1.ª consulta</div>
+        ${metric==='ci' && sum.ciDelta != null ? `<div class="num" style="color:${sum.ciTrend.key==='down'?'var(--red)':'var(--sage)'}">${P.fmtSigned(sum.ciDelta,1)}</div>
+          <div class="sub">IC ${P.fmt(sum.firstCi,1)} → ${P.fmt(sum.lastCi,1)} ${trendHtml(sum.ciTrend)}</div>
+          <div class="sub">CVAI ${P.fmt(sum.firstCvai,2)}% → ${P.fmt(sum.lastCvai,2)}%</div>`
+        : sum.cvaiDelta != null ? `<div class="num" style="color:${sum.cvaiTrend.key==='down'?'var(--red)':'var(--sage)'}">${P.fmtSigned(sum.cvaiDelta,2)}</div>
+          <div class="sub">CVAI ${P.fmt(sum.firstCvai,2)}% → ${P.fmt(sum.lastCvai,2)}% ${sum.cvaiPct!=null && sum.cvaiPct>0 ? `(−${sum.cvaiPct}% de assimetria)`:''}</div>
+          ${sum.ciDelta!=null?`<div class="sub">IC ${P.fmt(sum.firstCi,1)} → ${P.fmt(sum.lastCi,1)} ${trendHtml(sum.ciTrend)}</div>`:''}`
+          : '<div class="num">—</div><div class="sub">Precisa de 2 ou mais medições.</div>'}
+      </div>
+      <div class="card">
+        <div class="lbl">Previsão · ${metric==='ci'?'IC ≤ 85':'CVAI < 3,5%'}</div>
+        <div class="sub" style="font-size:.88rem;margin-top:.5rem"><b>${esc(P.describeProjection(proj, metric))}</b></div>
+        ${proj.status==='projected' ? `<div class="sub">Ritmo: ${P.fmtSigned(proj.slopePerMonth,2)} ${metric==='ci'?'':'pts'}/mês (últimas ${proj.basedOn} medições)</div>` : ''}
+        ${proj.lateWarning ? `<div class="sub" style="color:var(--red)">⚠ Idade prevista acima de 18 meses — a plasticidade craniana diminui; reavaliar estratégia.</div>`:''}
+        ${metric!=='ci' && projI.status==='projected' ? `<div class="sub">IC ≤ 85: ${esc(P.describeProjection(projI,'ci'))}</div>`:''}
+      </div>
+    </div>` : '';
+
+  v.innerHTML = `
+    <button class="back" id="btn-back">← Todos os pacientes</button>
+    <div class="detail-head">
+      <div>
+        <h2>${esc(p.name)} ${p.archived?'<span class="badge" style="background:#eee;vertical-align:middle">Alta</span>':''}</h2>
+        <div class="meta">Nasc. ${P.formatDate(p.birth_date)} · <b>${P.formatAge(p.birth_date, today)}</b> · ${esc(P.DIAGNOSIS[p.diagnosis]||'')}
+          ${p.guardian_name ? ` · Enc. educação: ${esc(p.guardian_name)}${p.guardian_contact?' ('+esc(p.guardian_contact)+')':''}` : ''}</div>
+      </div>
+      <div class="detail-actions">
+        <button class="btn apricot" id="btn-add-m">+ Nova medição</button>
+        <a class="btn blue" href="relatorio.html?p=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">📄 Relatório / PDF</a>
+        <button class="btn wa" id="btn-share">🔗 Partilhar com os pais</button>
+        <button class="btn ghost" id="btn-edit-p">Editar</button>
+      </div>
+    </div>
+    ${kpis}
+    ${rows.length ? `
+    <div class="charts">
+      <div class="panel"><h3>Assimetria (CVAI)</h3><div class="chart-box"><canvas id="ch-cvai"></canvas></div>
+        <div class="chart-note">Pontos coloridos pela gravidade. Linha tracejada = previsão até ao normal.</div></div>
+      <div class="panel"><h3>Índice cefálico</h3><div class="chart-box"><canvas id="ch-ci"></canvas></div>
+        <div class="chart-note">Normal entre 75 e 85; acima de 90 = braquicefalia.</div></div>
+    </div>` : `<div class="panel empty">Ainda sem medições. Regista a primeira com “+ Nova medição”.</div>`}
+    ${rows.length ? `
+    <div class="panel">
+      <div class="panel-head"><h3>Histórico de medições</h3><span style="font-size:.75rem;opacity:.7">Variação ≥ ${P.fmt(P.TREND_THRESHOLD,1)} pts = mudança real</span></div>
+      <div class="table-wrap has-cards"><table class="data">
+        <thead><tr><th>Data</th><th>Idade</th><th>Diag. D→E</th><th>Diag. E→D</th><th>CVA</th><th>CVAI</th><th>Evolução</th><th>Comp.</th><th>Larg.</th><th>IC</th><th>PC</th><th>Foto</th><th>Notas</th><th></th></tr></thead>
+        <tbody>${rows.slice().reverse().map(r => `
+          <tr>
+            <td class="num"><b>${P.formatDate(r.measured_on)}</b>${r.daysSincePrev!=null?`<div style="font-size:.68rem;opacity:.6">+${r.daysSincePrev} dias</div>`:''}</td>
+            <td class="num">${esc(r.ageLabel)}</td>
+            <td class="num">${P.fmt(r.diag_rf_lo,1)}</td>
+            <td class="num">${P.fmt(r.diag_lf_ro,1)}</td>
+            <td class="num">${P.fmt(r.cva,1)}</td>
+            <td class="num"><b style="color:${r.cvaiClass?r.cvaiClass.color:''}">${P.fmt(r.cvai,2)}%</b><div>${badge(r.cvaiClass)}</div></td>
+            <td>${trendHtml(r.cvaiTrend)}${r.dCvai!=null?`<div style="font-size:.68rem;opacity:.7">${P.fmtSigned(r.dCvai,2)}</div>`:''}</td>
+            <td class="num">${P.fmt(r.length_mm,1)}</td>
+            <td class="num">${P.fmt(r.width_mm,1)}</td>
+            <td class="num"><b style="color:${r.ciClass?r.ciClass.color:''}">${P.fmt(r.ci,1)}</b>${r.ci!=null?`<div>${trendHtml(r.ciTrend)}</div>`:''}</td>
+            <td class="num">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1)+' cm':'—'}</td>
+            <td>${r.photo_path?`<img class="thumb" data-photo="${esc(r.photo_path)}" alt="Foto">`:'—'}</td>
+            <td class="note-cell">${r.notes_parents?`<div>👪 ${esc(r.notes_parents)}</div>`:''}${r.notes_internal?`<div style="opacity:.7">🔒 ${esc(r.notes_internal)}</div>`:''}</td>
+            <td style="white-space:nowrap"><button class="icon-btn" data-edit-m="${esc(r.id)}" title="Editar">✏️</button><button class="icon-btn" data-del-m="${esc(r.id)}" title="Apagar">🗑️</button></td>
+          </tr>`).join('')}</tbody></table></div>
+      <div class="mcards">${rows.slice().reverse().map(r => `
+        <div class="mcard">
+          <div class="row1"><div><b>${P.formatDate(r.measured_on)}</b> <span style="font-size:.75rem;opacity:.7">· ${esc(r.ageLabel)}</span></div>
+            <div><button class="icon-btn" data-edit-m="${esc(r.id)}">✏️</button><button class="icon-btn" data-del-m="${esc(r.id)}">🗑️</button></div></div>
+          <div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap">${badge(r.cvaiClass)} ${trendHtml(r.cvaiTrend)}</div>
+          <div class="grid">
+            <div><span>CVAI</span><b style="color:${r.cvaiClass?r.cvaiClass.color:''}">${P.fmt(r.cvai,2)}%</b></div>
+            <div><span>CVA</span><b>${P.fmt(r.cva,1)} mm</b></div>
+            <div><span>IC</span><b style="color:${r.ciClass?r.ciClass.color:''}">${P.fmt(r.ci,1)}</b></div>
+            <div><span>Diag. D→E</span><b>${P.fmt(r.diag_rf_lo,1)}</b></div>
+            <div><span>Diag. E→D</span><b>${P.fmt(r.diag_lf_ro,1)}</b></div>
+            <div><span>PC</span><b>${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1):'—'}</b></div>
+          </div>
+          ${r.photo_path?`<img class="thumb" style="margin-top:.6rem;width:72px;height:72px" data-photo="${esc(r.photo_path)}" alt="Foto">`:''}
+          ${r.notes_parents?`<div style="font-size:.76rem;margin-top:.5rem">👪 ${esc(r.notes_parents)}</div>`:''}
+          ${r.notes_internal?`<div style="font-size:.76rem;margin-top:.3rem;opacity:.7">🔒 ${esc(r.notes_internal)}</div>`:''}
+        </div>`).join('')}</div>
+    </div>` : ''}
+    ${p.notes ? `<div class="panel"><h3>Notas internas</h3><div style="font-size:.88rem;white-space:pre-wrap">${esc(p.notes)}</div></div>` : ''}
+  `;
+
+  $('#btn-back').onclick = () => { location.hash = ''; };
+  $('#btn-add-m').onclick = () => measurementModal();
+  $('#btn-edit-p').onclick = () => patientModal(p);
+  $('#btn-share').onclick = () => shareModal(p);
+  v.querySelectorAll('[data-edit-m]').forEach(b => b.onclick = () => measurementModal(p.measurements.find(m => m.id === b.dataset.editM)));
+  v.querySelectorAll('[data-del-m]').forEach(b => b.onclick = async () => {
+    const m = p.measurements.find(x => x.id === b.dataset.delM);
+    if (!confirm(`Apagar a medição de ${P.formatDate(m.measured_on)}? Esta ação não pode ser desfeita.`)) return;
+    try { await db.deleteMeasurement(m); toast('Medição apagada'); await refreshCurrent(); } catch(err){ alert(err.message); }
+  });
+  v.querySelectorAll('img[data-photo]').forEach(async img => {
+    const url = await db.photoUrl(img.dataset.photo);
+    if (url){ img.src = url; img.onclick = () => lightbox(url); } else img.replaceWith(document.createTextNode('—'));
+  });
+
+  if (rows.length){
+    charts.push(P.makeChart($('#ch-cvai'), p, rows, 'cvai', { projection: projC }));
+    charts.push(P.makeChart($('#ch-ci'), p, rows, 'ci', { projection: metric !== 'cvai' ? projI : null }));
+  }
+}
+async function refreshCurrent(){
+  current = await db.getPatient(current.id);
+  renderDetail();
+  loadPatients();
+}
+function lightbox(url){ const d = document.createElement('div'); d.className='lightbox'; d.innerHTML = `<img src="${esc(url)}" alt="">`; d.onclick = () => d.remove(); document.body.appendChild(d); }
+
+/* ---------------- MODAIS ---------------- */
+function openModal(html){
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+  const bg = root.firstElementChild;
+  bg.addEventListener('mousedown', e => { if (e.target === bg) closeModal(); });
+  document.addEventListener('keydown', escClose);
+  setTimeout(() => { const f = bg.querySelector('input:not([type=hidden]),select,textarea'); if (f && window.innerWidth > 600) f.focus(); }, 50);
+  return bg;
+}
+function escClose(e){ if (e.key === 'Escape') closeModal(); }
+function closeModal(){ $('#modal-root').innerHTML = ''; document.removeEventListener('keydown', escClose); }
+
+function patientModal(p){
+  const isNew = !p; p = p || { diagnosis: 'plagiocefalia' };
+  const bg = openModal(`
+    <h3>${isNew ? 'Novo paciente' : 'Editar paciente'}</h3>
+    <p class="hint">Guarda apenas o essencial (RGPD). As notas internas nunca aparecem no relatório dos pais.</p>
+    <form id="pf"><div class="form-grid">
+      <label class="f full">Nome do bebé *<input name="name" required value="${esc(p.name)}"></label>
+      <label class="f">Data de nascimento *<input name="birth_date" type="date" required max="${todayISO()}" value="${esc(p.birth_date)}"></label>
+      <label class="f">Diagnóstico<select name="diagnosis">${Object.entries(P.DIAGNOSIS).map(([k,v]) => `<option value="${k}" ${p.diagnosis===k?'selected':''}>${v}</option>`).join('')}</select></label>
+      <label class="f">Encarregado de educação<input name="guardian_name" value="${esc(p.guardian_name)}"></label>
+      <label class="f">Contacto <small>(telemóvel, para WhatsApp)</small><input name="guardian_contact" type="tel" value="${esc(p.guardian_contact)}"></label>
+      <label class="f full">Notas internas<textarea name="notes">${esc(p.notes)}</textarea></label>
+      ${isNew ? '' : `<label class="f full" style="flex-direction:row;align-items:center;gap:.5rem"><input type="checkbox" name="archived" style="width:auto" ${p.archived?'checked':''}> Dar alta / arquivar</label>`}
+    </div>
+    <div class="modal-error" id="pf-err"></div>
+    <div class="modal-actions">
+      ${isNew ? '' : '<button type="button" class="btn danger" id="pf-del" style="margin-right:auto">Apagar paciente</button>'}
+      <button type="button" class="btn ghost" id="pf-cancel">Cancelar</button>
+      <button type="submit" class="btn">Guardar</button>
+    </div></form>`);
+  bg.querySelector('#pf-cancel').onclick = closeModal;
+  const del = bg.querySelector('#pf-del');
+  if (del) del.onclick = async () => {
+    if (prompt(`Isto apaga ${p.name} e TODO o histórico de medições e fotos.\nEscreve APAGAR para confirmar:`) !== 'APAGAR') return;
+    try { await db.deletePatient(p.id); closeModal(); toast('Paciente apagado'); location.hash=''; await loadPatients(); renderList(); } catch(err){ bg.querySelector('#pf-err').textContent = err.message; }
+  };
+  bg.querySelector('#pf').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target), data = Object.fromEntries(fd.entries());
+    data.archived = fd.get('archived') === 'on';
+    if (p.id) data.id = p.id;
+    const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+    try {
+      const saved = await db.savePatient(data); closeModal(); toast('Paciente guardado');
+      await loadPatients();
+      if (isNew) location.hash = 'p=' + encodeURIComponent(saved.id); else { current = await db.getPatient(p.id); renderDetail(); }
+    } catch(err){ bg.querySelector('#pf-err').textContent = err.message; btn.disabled = false; }
+  };
+}
+
+function measurementModal(m){
+  const isNew = !m; m = m || { measured_on: todayISO() };
+  const prev = P.series(current, current.measurements).filter(r => !m.id || r.id !== m.id && r.measured_on <= m.measured_on).pop();
+  let photoPath = m.photo_path || null, newFile = null, removeOld = false;
+  const bg = openModal(`
+    <h3>${isNew ? 'Nova medição' : 'Editar medição'} · ${esc(current.name)}</h3>
+    <p class="hint">Medidas em milímetros, com craniómetro. Diagonais a ~30º da linha média (nariz–occipital).${prev ? ` Última: ${P.formatDate(prev.measured_on)} — D→E ${P.fmt(prev.diag_rf_lo,1)}, E→D ${P.fmt(prev.diag_lf_ro,1)}, comp. ${P.fmt(prev.length_mm,1)}, larg. ${P.fmt(prev.width_mm,1)}.` : ''}</p>
+    <form id="mf">
+      <div class="form-grid">
+        <label class="f">Data da consulta *<input name="measured_on" type="date" required max="${todayISO()}" min="${esc(current.birth_date)}" value="${esc(m.measured_on)}"></label>
+        <label class="f">Perímetro cefálico <small>(cm)</small><input name="head_circ_cm" type="number" step="0.1" min="20" max="70" inputmode="decimal" value="${m.head_circ_cm ?? ''}"></label>
+      </div>
+      <fieldset style="margin-top:.9rem"><legend>Diagonais (plagiocefalia)</legend><div class="form-grid">
+        <label class="f">Frontal dto → occipital esq *<input name="diag_rf_lo" type="number" step="0.1" min="50" max="300" required inputmode="decimal" value="${m.diag_rf_lo ?? ''}"></label>
+        <label class="f">Frontal esq → occipital dto *<input name="diag_lf_ro" type="number" step="0.1" min="50" max="300" required inputmode="decimal" value="${m.diag_lf_ro ?? ''}"></label>
+      </div></fieldset>
+      <fieldset style="margin-top:.8rem"><legend>Comprimento e largura (braquicefalia)</legend><div class="form-grid">
+        <label class="f">Comprimento máx. <small>(glabela → occipital)</small><input name="length_mm" type="number" step="0.1" min="50" max="300" inputmode="decimal" value="${m.length_mm ?? ''}"></label>
+        <label class="f">Largura máx. <small>(lado a lado)</small><input name="width_mm" type="number" step="0.1" min="50" max="300" inputmode="decimal" value="${m.width_mm ?? ''}"></label>
+      </div></fieldset>
+      <div class="live" id="live"></div>
+      <div id="live-msg" style="font-size:.78rem;margin-top:.5rem;text-align:center"></div>
+      <div class="form-grid" style="margin-top:1rem">
+        <label class="f full">Nota para os pais <small>(aparece no relatório)</small><textarea name="notes_parents" placeholder="ex.: Manter tummy time e alternar o lado ao deitar.">${esc(m.notes_parents)}</textarea></label>
+        <label class="f full">Nota interna <small>(só tu vês)</small><textarea name="notes_internal">${esc(m.notes_internal)}</textarea></label>
+        <label class="f full">Foto de topo <small>(opcional — mesmo ângulo e luz em todas as consultas)</small>
+          <input type="file" id="mf-photo" accept="image/*" capture="environment"></label>
+        <div class="full" id="mf-photo-cur"></div>
+      </div>
+      <div class="modal-error" id="mf-err"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="mf-cancel">Cancelar</button>
+        <button type="submit" class="btn">Guardar medição</button>
+      </div>
+    </form>`);
+  const form = bg.querySelector('#mf');
+  const curBox = bg.querySelector('#mf-photo-cur');
+  async function renderCurPhoto(){
+    if (photoPath && !removeOld){
+      const url = await db.photoUrl(photoPath);
+      curBox.innerHTML = url ? `<div style="display:flex;gap:.6rem;align-items:center"><img src="${esc(url)}" class="thumb" style="width:64px;height:64px"><button type="button" class="btn danger sm" id="mf-rm">Remover foto</button></div>` : '';
+      const rm = curBox.querySelector('#mf-rm'); if (rm) rm.onclick = () => { removeOld = true; curBox.innerHTML = '<span style="font-size:.75rem;opacity:.7">A foto será removida ao guardar.</span>'; };
+    }
+  }
+  renderCurPhoto();
+  bg.querySelector('#mf-photo').onchange = e => { newFile = e.target.files[0] || null; };
+
+  function live(){
+    const d = Object.fromEntries(new FormData(form).entries());
+    const c = P.compute(d);
+    bg.querySelector('#live').innerHTML = `
+      <div><span>CVA</span><b>${c.cva!=null?P.fmt(c.cva,1)+' mm':'—'}</b></div>
+      <div style="${c.cvaiClass?`background:${c.cvaiClass.bg}`:''}"><span>CVAI</span><b style="color:${c.cvaiClass?c.cvaiClass.color:''}">${c.cvai!=null?P.fmt(c.cvai,2)+'%':'—'}</b>${c.cvaiClass?`<span>${c.cvaiClass.label}</span>`:''}</div>
+      <div style="${c.ciClass?`background:${c.ciClass.bg}`:''}"><span>Índ. cefálico</span><b style="color:${c.ciClass?c.ciClass.color:''}">${c.ci!=null?P.fmt(c.ci,1):'—'}</b>${c.ciClass?`<span>${c.ciClass.short}</span>`:''}</div>`;
+    let msg = '';
+    if (prev && c.cvai != null && prev.cvai != null){
+      const t = P.trendOf(c.cvai - prev.cvai);
+      msg = `Face à consulta anterior: CVAI ${P.fmtSigned(c.cvai - prev.cvai, 2)} → ${trendHtml(t)}`;
+    }
+    if (c.flatSide) msg += `${msg?' · ':''}Achatamento sugerido: occipital <b>${c.flatSide}</b>`;
+    bg.querySelector('#live-msg').innerHTML = msg;
+  }
+  form.addEventListener('input', live); live();
+  bg.querySelector('#mf-cancel').onclick = closeModal;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'A guardar…';
+    try {
+      if (current.measurements.some(x => x.measured_on === data.measured_on && x.id !== m.id) && !confirm('Já existe uma medição nesta data. Guardar mesmo assim?')) { btn.disabled=false; btn.textContent='Guardar medição'; return; }
+      let path = photoPath;
+      if (newFile){ path = await db.uploadPhoto(newFile, current.id); if (photoPath) await db.removePhoto(photoPath); }
+      else if (removeOld){ await db.removePhoto(photoPath); path = null; }
+      await db.saveMeasurement(Object.assign({}, data, { id: m.id, patient_id: current.id, photo_path: path }));
+      closeModal(); toast('Medição guardada'); await refreshCurrent();
+    } catch(err){ bg.querySelector('#mf-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Guardar medição'; }
+  };
+}
+
+function waNumber(c){
+  let d = String(c||'').replace(/\D/g,'');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 9 && d.startsWith('9')) d = '351' + d;
+  return d;
+}
+function reportLink(token){ return new URL('relatorio.html?t=' + encodeURIComponent(token), location.href).href; }
+
+async function shareModal(p){
+  const days = CFG.SHARE_DAYS_DEFAULT || 90;
+  const bg = openModal(`
+    <h3>Partilhar evolução com os pais</h3>
+    <p class="hint">Gera um link privado, só de leitura, com o relatório sempre atualizado (inclui todo o histórico). Os pais podem guardá-lo em PDF. Notas internas e contactos nunca são mostrados. Podes revogar o link a qualquer momento.</p>
+    <div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap">
+      <label class="f" style="flex:1;min-width:160px">Validade<select id="sh-days">
+        <option value="30">30 dias</option><option value="90" ${days==90?'selected':''}>90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="0">Sem validade</option></select></label>
+      <button class="btn" id="sh-new">Gerar novo link</button>
+    </div>
+    <div id="sh-result"></div>
+    <div class="share-list" id="sh-list"><div class="loading" style="padding:1rem">A carregar links…</div></div>
+    <div class="modal-error" id="sh-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="sh-close">Fechar</button></div>`);
+  bg.querySelector('#sh-close').onclick = closeModal;
+
+  function showResult(token){
+    const url = reportLink(token);
+    const first = (p.guardian_name||'').split(' ')[0];
+    const msg = `Olá${first?' '+first:''}! Aqui está o relatório de evolução craniana d${/a$/i.test(p.name.split(' ')[0])?'a':'o'} ${p.name.split(' ')[0]}, com todas as medições até hoje: ${url}`;
+    const num = waNumber(p.guardian_contact);
+    bg.querySelector('#sh-result').innerHTML = `
+      <div class="copy-row"><input readonly value="${esc(url)}" id="sh-url"><button class="btn sm" id="sh-copy">Copiar</button></div>
+      <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
+        <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}">Enviar por WhatsApp${num?'':' (escolher contacto)'}</a>
+        <a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(url)}">Pré-visualizar</a>
+      </div>`;
+    bg.querySelector('#sh-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { bg.querySelector('#sh-url').select(); document.execCommand('copy'); toast('Link copiado'); } };
+  }
+  async function loadList(){
+    try {
+      const list = await db.listShares(p.id), now = Date.now();
+      bg.querySelector('#sh-list').innerHTML = list.length ? '<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7">Links existentes</div>' + list.map(s => {
+        const expired = s.expires_at && new Date(s.expires_at).getTime() < now, off = s.revoked || expired;
+        return `<div class="share-item ${off?'off':''}">
+          <div>Criado ${P.formatDate(s.created_at.slice(0,10))} · ${s.revoked ? 'revogado' : expired ? 'expirado' : s.expires_at ? 'válido até '+P.formatDate(s.expires_at.slice(0,10)) : 'sem validade'}
+            <div style="opacity:.7">${s.view_count||0} visualizações${s.last_viewed_at?' · última '+P.formatDate(s.last_viewed_at.slice(0,10)):''}</div></div>
+          ${off ? '' : `<div style="display:flex;gap:.3rem"><button class="btn ghost sm" data-use="${esc(s.token)}">Usar</button><button class="btn danger sm" data-rev="${esc(s.token)}">Revogar</button></div>`}
+        </div>`; }).join('') : '';
+      bg.querySelectorAll('[data-use]').forEach(b => b.onclick = () => showResult(b.dataset.use));
+      bg.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {
+        if (!confirm('Revogar este link? Os pais deixam de conseguir abri-lo.')) return;
+        try { await db.revokeShare(b.dataset.rev); bg.querySelector('#sh-result').innerHTML=''; loadList(); toast('Link revogado'); } catch(err){ bg.querySelector('#sh-err').textContent = err.message; }
+      });
+    } catch(err){ bg.querySelector('#sh-list').innerHTML = ''; bg.querySelector('#sh-err').textContent = err.message; }
+  }
+  bg.querySelector('#sh-new').onclick = async () => {
+    try { const s = await db.createShare(p.id, Number(bg.querySelector('#sh-days').value)); showResult(s.token); loadList(); }
+    catch(err){ bg.querySelector('#sh-err').textContent = err.message; }
+  };
+  loadList();
+}
+
+boot().catch(err => { document.body.insertAdjacentHTML('beforeend', `<div class="wrap error">Erro: ${esc(err.message)}</div>`); });
+})();
+</script>
+</body>
+</html>

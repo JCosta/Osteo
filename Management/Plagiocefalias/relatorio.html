@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
 <link rel="stylesheet" href="plg.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
@@ -25,7 +27,8 @@
 
   .r-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; border-bottom:2px solid var(--sage); padding-bottom:.8rem; flex-wrap:wrap; }
   .brand{ display:flex; align-items:center; gap:.7rem; }
-  .brand .mark{ width:42px; height:42px; border-radius:50%; background:var(--sage); color:var(--cream); display:flex; align-items:center; justify-content:center; font-family:'Fraunces',serif; font-size:1.15rem; font-weight:600; flex:none; }
+  .brand .logo{ width:76px; height:76px; flex:none; display:block; }
+  @media(max-width:560px){ .brand .logo{ width:60px; height:60px; } }
   .brand .n{ font-family:'Fraunces',serif; font-size:1.2rem; color:var(--sage-dk); font-weight:600; line-height:1.1; }
   .brand .s{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--sage); }
   .r-title{ text-align:right; }
@@ -88,7 +91,7 @@
     .sheet{ box-shadow:none; padding:0; max-width:none; border-radius:0; }
     .r-chart{ height:62mm; }
     .avoid{ break-inside:avoid; }
-    .summary, .gauge .bar .seg, .brand .mark, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .summary, .gauge .bar .seg, .brand .logo, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     table.hist{ display:table !important; } .hist-cards{ display:none !important; }
     .pt{ grid-template-columns:repeat(4,1fr) !important; } .gauges, .r-charts, .gloss{ grid-template-columns:1fr 1fr !important; }
@@ -185,7 +188,7 @@ function render(d){
   root.innerHTML = `
   <article class="sheet">
     <header class="r-head">
-      <div class="brand"><div class="mark">${esc((CFG.CLINIC_NAME||'O').split(' ').map(w=>w[0]).slice(0,2).join(''))}</div>
+      <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(CFG.CLINIC_NAME||'')}" width="76" height="76">
         <div><div class="n">${esc(CFG.CLINIC_NAME||'')}</div><div class="s">${esc(CFG.CLINIC_SUBTITLE||'')}</div></div></div>
       <div class="r-title"><h1>Relatório de Evolução Craniana</h1><div>Emitido a ${P.formatDate(today, { month:'long' })}</div></div>
     </header>

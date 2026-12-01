@@ -23,9 +23,12 @@
     if (!sb) return null;
     return (await sb.auth.getSession()).data.session;
   }
+  let lastAdminError = null;
   async function isAdmin() {
     if (!sb) return false;
     const r = await sb.rpc('osteo_is_admin');
+    lastAdminError = r.error ? (r.error.message || String(r.error.code || r.error)) : null;
+    if (r.error) console.error('[gestão] osteo_is_admin falhou:', r.error);
     return !r.error && r.data === true;
   }
   function goLogin() {
@@ -43,7 +46,13 @@
   async function signIn(email, password) {
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message);
-    if (!(await isAdmin())) { await sb.auth.signOut(); throw new Error('Esta conta não tem permissões de administração.'); }
+    if (!(await isAdmin())) {
+      const detail = lastAdminError;
+      await sb.auth.signOut();
+      throw new Error(detail
+        ? 'Não consegui verificar as permissões no Supabase: ' + detail
+        : 'Esta conta não tem permissões de administração.');
+    }
     return data.session;
   }
   async function signOut() {

@@ -311,7 +311,12 @@ function render(d){
     </footer>
   </article>`;
 
-  document.title = `Evolução Craniana · ${firstName}`;
+  // Nome sugerido ao guardar em PDF: NomeDoPaciente_DDMMAAAA (sem espaços nem acentos)
+  const safeName = p.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+  const [by, bm, bd] = String(p.birth_date).slice(0, 10).split('-');
+  document.title = `${safeName || 'Paciente'}_${bd}${bm}${by}`;
   const tb = document.getElementById('toolbar'); tb.classList.remove('hidden');
   document.getElementById('info').textContent = d.mode === 'admin' ? 'Pré-visualização (área reservada) — notas internas excluídas.' :
     (d.expires ? `Link válido até ${P.formatDate(String(d.expires).slice(0,10))}.` : '');

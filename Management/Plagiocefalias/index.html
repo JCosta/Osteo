@@ -161,8 +161,6 @@ function renderDetail(){
   destroyCharts();
   const p = current, rows = P.series(p, p.measurements), last = rows[rows.length-1];
   const sum = P.summary(rows), metric = primaryMetric(p);
-  const projC = P.projection(p, rows, 'cvai'), projI = P.projection(p, rows, 'ci');
-  const proj = metric === 'ci' ? projI : projC;
   const today = todayISO();
   const v = $('#detail-view');
 
@@ -190,11 +188,12 @@ function renderDetail(){
           : '<div class="num">—</div><div class="sub">Precisa de 2 ou mais medições.</div>'}
       </div>
       <div class="card">
-        <div class="lbl">Previsão · ${metric==='ci'?'IC ≤ 85':'CVAI < 3,5%'}</div>
-        <div class="sub" style="font-size:.88rem;margin-top:.5rem"><b>${esc(P.describeProjection(proj, metric))}</b></div>
-        ${proj.status==='projected' ? `<div class="sub">Ritmo: ${P.fmtSigned(proj.slopePerMonth,2)} ${metric==='ci'?'':'pts'}/mês (últimas ${proj.basedOn} medições)</div>` : ''}
-        ${proj.lateWarning ? `<div class="sub" style="color:var(--red)">⚠ Idade prevista acima de 18 meses — a plasticidade craniana diminui; reavaliar estratégia.</div>`:''}
-        ${metric!=='ci' && projI.status==='projected' ? `<div class="sub">IC ≤ 85: ${esc(P.describeProjection(projI,'ci'))}</div>`:''}
+        <div class="lbl">Última consulta</div>
+        <div class="num" style="font-size:1.35rem;margin-top:.2rem">${P.formatDate(last.measured_on)}</div>
+        <div class="sub">${esc(last.ageLabel)} · há ${P.daysBetween(last.measured_on, today)} dias</div>
+        ${rows.length > 1 ? `<div class="sub">Face à anterior: ${metric==='ci'
+            ? `IC ${P.fmtSigned(last.dCi,1)} ${trendHtml(last.ciTrend)}`
+            : `CVAI ${P.fmtSigned(last.dCvai,2)} ${trendHtml(last.cvaiTrend)}`}</div>` : '<div class="sub">Primeira avaliação.</div>'}
       </div>
     </div>` : '';
 
@@ -217,7 +216,7 @@ function renderDetail(){
     ${rows.length ? `
     <div class="charts">
       <div class="panel"><h3>Assimetria (CVAI)</h3><div class="chart-box"><canvas id="ch-cvai"></canvas></div>
-        <div class="chart-note">Pontos coloridos pela gravidade. Linha tracejada = previsão até ao normal.</div></div>
+        <div class="chart-note">Cada ponto é uma consulta, colorido pela gravidade.</div></div>
       <div class="panel"><h3>Índice cefálico</h3><div class="chart-box"><canvas id="ch-ci"></canvas></div>
         <div class="chart-note">Normal entre 75 e 85; acima de 90 = braquicefalia.</div></div>
     </div>` : `<div class="panel empty">Ainda sem medições. Regista a primeira com “+ Nova medição”.</div>`}
@@ -280,8 +279,8 @@ function renderDetail(){
   });
 
   if (rows.length){
-    charts.push(P.makeChart($('#ch-cvai'), p, rows, 'cvai', { projection: projC }));
-    charts.push(P.makeChart($('#ch-ci'), p, rows, 'ci', { projection: metric !== 'cvai' ? projI : null }));
+    charts.push(P.makeChart($('#ch-cvai'), p, rows, 'cvai'));
+    charts.push(P.makeChart($('#ch-ci'), p, rows, 'ci'));
   }
 }
 async function refreshCurrent(){

@@ -1,4 +1,6 @@
-/* Plagiocefalias — fórmulas, classificação e previsão (partilhado pelas páginas) */
+/* Plagiocefalias — fórmulas, classificação e tendência (partilhado pelas páginas).
+ * Não há previsão de recuperação: a evolução depende de muitos fatores fora do
+ * controlo da terapeuta, por isso só se mostram valores medidos. */
 (function (global) {
   'use strict';
 
@@ -118,73 +120,6 @@
     return rows;
   }
 
-  /** Regressão linear simples y = a + b·x */
-  function linreg(points) {
-    const n = points.length;
-    if (n < 2) return null;
-    const sx = points.reduce((s, p) => s + p.x, 0), sy = points.reduce((s, p) => s + p.y, 0);
-    const mx = sx / n, my = sy / n;
-    let num_ = 0, den = 0;
-    points.forEach(p => { num_ += (p.x - mx) * (p.y - my); den += (p.x - mx) ** 2; });
-    if (den === 0) return null;
-    const b = num_ / den;
-    return { a: my - b * mx, b };
-  }
-
-  /**
-   * Previsão de quando o índice chega ao alvo, com base nas últimas (até 4) medições.
-   * metric: 'cvai' (alvo < 3.5) ou 'ci' (alvo ≤ 85, para braquicefalia).
-   */
-  function projection(patient, rows, metric = 'cvai') {
-    const target = metric === 'cvai' ? 3.5 : 85;
-    const valid = rows.filter(r => r[metric] != null);
-    if (!valid.length) return { status: 'nodata' };
-    const last = valid[valid.length - 1];
-    const isOk = metric === 'cvai' ? last.cvai < target : last.ci <= target && last.ci >= 75;
-    if (isOk) return { status: 'reached', target, last };
-    if (metric === 'ci' && last.ci < 75) return { status: 'na', target, last };
-    if (valid.length < 2) return { status: 'insufficient', target, last };
-
-    const recent = valid.slice(-4);
-    const pts = recent.map(r => ({ x: r.ageMonths, y: r[metric] }));
-    const lr = linreg(pts);
-    if (!lr || lr.b >= -0.05) return { status: 'noprogress', target, last, slopePerMonth: lr ? round(lr.b, 2) : null };
-
-    const lastFit = lr.a + lr.b * last.ageMonths;
-    const startY = Math.min(last[metric], lastFit);
-    const monthsLeft = Math.max(0, (target - startY) / lr.b);
-    const targetAge = last.ageMonths + monthsLeft;
-    const targetDate = new Date(parseDate(last.measured_on).getTime() + monthsLeft * 30.4375 * DAY);
-    return {
-      status: 'projected', target, last,
-      slopePerMonth: round(lr.b, 2),
-      monthsLeft: round(monthsLeft, 1),
-      targetAgeMonths: round(targetAge, 1),
-      targetDate,
-      lateWarning: targetAge > 18,
-      line: [{ x: last.ageMonths, y: startY }, { x: targetAge, y: target }],
-      basedOn: recent.length,
-    };
-  }
-
-  function describeProjection(p, metric = 'cvai') {
-    const name = metric === 'cvai' ? 'CVAI' : 'Índice Cefálico';
-    switch (p.status) {
-      case 'nodata': return 'Sem medições.';
-      case 'reached': return metric === 'cvai' ? 'Já dentro do intervalo normal (CVAI < 3,5%).' : 'Já dentro do intervalo normal (75–85).';
-      case 'na': return 'Cabeça alongada — previsão não aplicável.';
-      case 'insufficient': return 'São precisas pelo menos 2 medições para estimar.';
-      case 'noprogress': return `Sem tendência de descida do ${name} nas últimas consultas — sem previsão.`;
-      case 'projected': {
-        const m = p.monthsLeft;
-        if (p.targetDate.getTime() < Date.now()) return 'pela tendência, já deverá estar perto do normal — confirmar na próxima consulta';
-        const when = m < 1 ? 'menos de 1 mês' : `~${String(m).replace('.', ',')} ${m < 2 ? 'mês' : 'meses'}`;
-        return `${when} (≈ ${formatDate(p.targetDate, { day: undefined, month: 'long', year: 'numeric' })}, aos ${Math.round(p.targetAgeMonths)} meses de idade)`;
-      }
-    }
-    return '';
-  }
-
   /** Resumo global (primeira vs. última) */
   function summary(rows) {
     const withCvai = rows.filter(r => r.cvai != null);
@@ -257,12 +192,11 @@
     if (!global.Chart.registry.plugins.get('plgBands')) global.Chart.register(bandsPlugin);
     const isCvai = metric === 'cvai';
     const pts = rows.filter(r => r[metric] != null).map(r => ({ x: round(r.ageMonths, 2), y: r[metric], date: r.measured_on }));
-    const proj = opts.projection && opts.projection.status === 'projected' ? opts.projection : null;
-    const ys = pts.map(p => p.y).concat(proj ? [proj.target] : []);
+    const ys = pts.map(p => p.y);
     let yMin, yMax;
     if (isCvai) { yMin = 0; yMax = Math.max(12, Math.ceil(Math.max(...ys, 0) + 1)); }
     else { yMin = Math.min(72, Math.floor(Math.min(...ys) - 2)); yMax = Math.max(100, Math.ceil(Math.max(...ys) + 2)); }
-    const xs = pts.map(p => p.x).concat(proj ? [proj.line[1].x] : []);
+    const xs = pts.map(p => p.x);
     const xMin = Math.max(0, Math.floor(Math.min(...xs) - 0.5));
     const xMax = Math.ceil(Math.max(...xs) + 0.5);
 
@@ -274,10 +208,6 @@
       pointBorderColor: '#fff', pointBorderWidth: 2, pointRadius: 6, pointHoverRadius: 8,
       borderWidth: 2.5, tension: 0.25,
     }];
-    if (proj) datasets.push({
-      label: 'Previsão', data: proj.line, borderColor: '#E2985F', borderDash: [6, 5],
-      borderWidth: 2, pointRadius: [0, 5], pointBackgroundColor: '#E2985F', pointStyle: 'star', fill: false,
-    });
 
     return new global.Chart(canvas, {
       type: 'line',
@@ -293,13 +223,10 @@
         },
         plugins: {
           plgBands: { bands: isCvai ? CVAI_BANDS : CI_BANDS },
-          legend: { display: !!proj, position: 'bottom', labels: { boxWidth: 14, font: { size: 11 }, color: '#33452F' } },
+          legend: { display: false, position: 'bottom', labels: { boxWidth: 14, font: { size: 11 }, color: '#33452F' } },
           tooltip: {
             callbacks: {
-              title: items => {
-                const p = items[0].raw;
-                return p.date ? `${formatDate(p.date)} · ${formatAge(patient.birth_date, p.date)}` : `Previsão · ${fmt(p.x, 1)} meses`;
-              },
+              title: items => { const p = items[0].raw; return `${formatDate(p.date)} · ${formatAge(patient.birth_date, p.date)}`; },
               label: item => `${item.dataset.label}: ${fmt(item.raw.y, isCvai ? 2 : 1)}`,
             },
           },
@@ -310,7 +237,7 @@
 
   global.PLG = {
     TREND_THRESHOLD, CVAI_SCALE, CI_SCALE, DIAGNOSIS,
-    compute, series, summary, projection, describeProjection, classifyCVAI, classifyCI, trendOf,
+    compute, series, summary, classifyCVAI, classifyCI, trendOf,
     ageMonths, formatAge, formatDate, daysBetween, parseDate, fmt, fmtSigned, round, makeChart,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

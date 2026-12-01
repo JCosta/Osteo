@@ -157,7 +157,6 @@ function render(d){
   if (!rows.length) return fail('Ainda não existem medições registadas.');
   const sum = P.summary(rows), last = rows[rows.length-1], first = rows[0];
   const metric = p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
-  const projC = P.projection(p, rows, 'cvai'), projI = P.projection(p, rows, 'ci');
   const firstName = p.name.split(' ')[0];
   const showCi = rows.some(r => r.ci != null);
 
@@ -174,14 +173,8 @@ function render(d){
   if (sum.ciDelta != null && (sum.firstCi > 85 || sum.lastCi > 85 || p.diagnosis !== 'plagiocefalia')){
     lines.push(`O índice cefálico (proporção largura/comprimento) passou de ${P.fmt(sum.firstCi,1)} para <b>${P.fmt(sum.lastCi,1)}</b> (valores normais entre 75 e 85).`);
   }
-  const proj = metric === 'ci' ? projI : projC;
-  if (proj.status === 'reached') lines.push(`<b>${metric==='ci'?'O índice cefálico':'A assimetria'} já está dentro dos valores normais.</b> 🎉`);
-  else if (proj.status === 'projected' && !proj.lateWarning){
-    if (proj.targetDate.getTime() < Date.now()) lines.push(`Pela tendência das últimas consultas, os valores deverão estar já muito perto do normal — vamos confirmar na próxima consulta.`);
-    else lines.push(`Se o ritmo atual se mantiver, estimamos atingir valores normais em <b>${esc(P.describeProjection(proj, metric))}</b>. Esta estimativa é indicativa e será revista em cada consulta.`);
-  }
-  if (metric === 'cvai' && p.diagnosis === 'misto' && projI.status === 'projected' && !projI.lateWarning && projI.targetDate.getTime() > Date.now())
-    lines.push(`Para o índice cefálico, a estimativa é de <b>${esc(P.describeProjection(projI, 'ci'))}</b>.`);
+  const isNormal = metric === 'ci' ? (last.ci != null && last.ci >= 75 && last.ci <= 85) : last.cvai < 3.5;
+  if (isNormal) lines.push(`<b>Na última consulta, ${metric==='ci'?'o índice cefálico':'a assimetria'} estava dentro dos valores de referência.</b>`);
 
   const lastNote = rows.slice().reverse().find(r => r.notes_parents);
 
@@ -266,8 +259,8 @@ function render(d){
 
   if (rows.length > 1){
     const c1 = document.getElementById('rc-cvai'), c2 = document.getElementById('rc-ci');
-    charts.push(P.makeChart(c1, p, rows, 'cvai', { projection: metric==='cvai' ? projC : null, animation: false, dpr: 2 }));
-    if (c2) charts.push(P.makeChart(c2, p, rows, 'ci', { projection: metric!=='cvai' ? projI : null, animation: false, dpr: 2 }));
+    charts.push(P.makeChart(c1, p, rows, 'cvai', { animation: false, dpr: 2 }));
+    if (c2) charts.push(P.makeChart(c2, p, rows, 'ci', { animation: false, dpr: 2 }));
   }
 }
 window.addEventListener('beforeprint', () => charts.forEach(c => c && c.resize()));

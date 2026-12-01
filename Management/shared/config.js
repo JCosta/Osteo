@@ -5,8 +5,8 @@
  * e os Vouchers ficam indisponíveis.
  */
 window.MGMT_CONFIG = {
-  SUPABASE_URL: '',        // ex.: 'https://abcdxyz.supabase.co'
-  SUPABASE_ANON_KEY: '',   // Project Settings → API → anon public
+  SUPABASE_URL: 'https://tiyemqpbvcnrnnkhjtlq.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_q0OMnXnzt7hJ3SD70RNaYQ_-ofYh3Yg', // chave pública (publishable)
 
   // Endereço público onde os vales publicados ficam acessíveis
   PAGES_BASE: 'https://osteojoana.bistrobit.fyi',

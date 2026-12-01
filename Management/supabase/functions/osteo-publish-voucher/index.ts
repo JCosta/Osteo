@@ -24,6 +24,16 @@ const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://osteojoana.b
 const PATH_RE = /^Vouchers\/[a-z0-9-]{1,40}\/generated\/[A-Za-z0-9._-]{1,120}\.html$/;
 const MAX_BYTES = 6 * 1024 * 1024;
 
+// Chave pública do projeto: as novas (sb_publishable_…) ou a antiga "anon"
+function clientKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
+    const first = keys.default ?? Object.values(keys)[0];
+    if (first) return String(first);
+  } catch { /* ignora */ }
+  return Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+}
+
 function cors(origin: string | null) {
   const allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
@@ -49,7 +59,7 @@ Deno.serve(async (req) => {
 
   // 1) Só administradoras autenticadas
   const auth = req.headers.get("Authorization") ?? "";
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, clientKey(), {
     global: { headers: { Authorization: auth } },
   });
   const { data: isAdmin, error: adminErr } = await sb.rpc("osteo_is_admin");

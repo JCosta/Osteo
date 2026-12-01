@@ -51,6 +51,8 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
 
+**Paciente de exemplo**: `supabase/exemplo-plagiocefalia.sql` cria um bebé fictício com 4 medições, para testes. Pode ser corrido várias vezes e apagado quando quiseres.
+
 Sem `shared/config.js` preenchido, as Plagiocefalias abrem em modo demonstração e os Vouchers mostram um aviso.
 
 ## Segurança

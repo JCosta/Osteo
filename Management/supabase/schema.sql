@@ -62,6 +62,8 @@ create trigger osteo_vouchers_touch before update on public.osteo_vouchers
 alter table public.osteo_config enable row level security;
 alter table public.osteo_vouchers   enable row level security;
 revoke all on public.osteo_config, public.osteo_vouchers from anon;
+-- permissões explícitas (o acesso real é decidido pelas regras RLS abaixo)
+grant select, insert, update, delete on public.osteo_config, public.osteo_vouchers to authenticated;
 
 drop policy if exists osteo_config_admin on public.osteo_config;
 create policy osteo_config_admin on public.osteo_config
@@ -179,7 +181,8 @@ insert into public.osteo_config (key, value) values ('vouchers', $cfg$
   ]
 }
 $cfg$::jsonb)
-on conflict (key) do nothing;
+on conflict (key) do update set value = excluded.value
+  where coalesce(jsonb_array_length(public.osteo_config.value->'clinics'), 0) = 0;
 
 -- =====================================================================
 --  PLAGIOCEFALIAS
@@ -251,6 +254,7 @@ alter table public.plg_shares       enable row level security;
 
 -- Anónimos não tocam em nenhuma tabela diretamente.
 revoke all on public.plg_patients, public.plg_measurements, public.plg_shares from anon;
+grant select, insert, update, delete on public.plg_patients, public.plg_measurements, public.plg_shares to authenticated;
 
 drop policy if exists plg_patients_admin on public.plg_patients;
 create policy plg_patients_admin on public.plg_patients

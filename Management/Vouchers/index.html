@@ -424,6 +424,7 @@ let currentClinicId = null; // clínica atualmente selecionada/ativa
 const DEFAULT_CONFIG = { services: [], clinics: [], therapists: [], validityOptions: [] };
 let appConfig = null;
 let appConfigSha = null;
+let configLoadError = null;   // se a leitura falhar, não se grava por cima
 
 let allEntries = [];
 let currentFilter = 'todos';
@@ -982,11 +983,17 @@ async function loadConfig(){
     appConfig = data ? data.value : { ...DEFAULT_CONFIG };
     ['services','clinics','therapists','validityOptions'].forEach(k => { if(!Array.isArray(appConfig[k])) appConfig[k] = []; });
     appConfigSha = null;
+    configLoadError = null;
   } catch(err){
     appConfig = { ...DEFAULT_CONFIG };
+    configLoadError = err.message || String(err);
     console.error('Falha ao carregar a configuração:', err);
   }
   renderConfigLists();
+  if(configLoadError){
+    const msg = `<div class="config-empty" style="color:#C0604A">Não consegui ler a configuração do Supabase: ${escapeHtml(configLoadError)}</div>`;
+    ['services','clinics','therapists','validityOptions'].forEach(k => { document.getElementById('list-' + k).innerHTML = msg; });
+  }
 }
 
 function renderConfigLists(){
@@ -1269,6 +1276,11 @@ function removeConfigItem(entity, idx){
 }
 
 async function saveConfigAndRender(){
+  if(configLoadError){
+    alert('A configuração não foi lida corretamente, por isso não vou gravar por cima. Recarrega a página e tenta de novo.');
+    await loadConfig();
+    return;
+  }
   renderConfigLists(); // otimista: mostra já a alteração
   if(typeof renderClinicContext === 'function' && document.getElementById('clinic-context')){
     renderClinicContext();
@@ -1299,7 +1311,9 @@ function renderClinicContext(){
     return;
   }
   if(!appConfig.clinics.length){
-    el.innerHTML = `<span class="locked-badge">Nenhuma clínica configurada ainda — cria uma em Configurações.</span>`;
+    el.innerHTML = configLoadError
+      ? `<span class="locked-badge" style="color:#C0604A">Não consegui ler a configuração do Supabase: ${escapeHtml(configLoadError)}</span>`
+      : `<span class="locked-badge">Nenhuma clínica configurada ainda — cria uma em Configurações.</span>`;
     return;
   }
   const options = appConfig.clinics.map(c =>

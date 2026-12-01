@@ -8,7 +8,7 @@
 <title>Relatório de Evolução Craniana</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="../shared/favicon.png">
 <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
 <link rel="stylesheet" href="plg.css">
@@ -26,11 +26,13 @@
   @media(max-width:640px){ body{ padding:.6rem .4rem 2rem; } .sheet{ padding:1.3rem 1rem; border-radius:12px; } }
 
   .r-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; border-bottom:2px solid var(--sage); padding-bottom:.8rem; flex-wrap:wrap; }
-  .brand{ display:flex; align-items:center; gap:.7rem; }
+  .brand{ display:flex; align-items:center; gap:.9rem; }
   .brand .logo{ width:76px; height:76px; flex:none; display:block; }
   @media(max-width:560px){ .brand .logo{ width:60px; height:60px; } }
-  .brand .n{ font-family:'Fraunces',serif; font-size:1.2rem; color:var(--sage-dk); font-weight:600; line-height:1.1; }
-  .brand .s{ font-size:.72rem; letter-spacing:.12em; text-transform:uppercase; color:var(--sage); }
+  /* Identidade: nome em Arapey, subtítulo em Montserrat (proporção 65:28) */
+  .brand .n{ font-family:'Arapey',serif; font-size:2.1rem; color:#4E5B59; font-weight:400; line-height:1; letter-spacing:.005em; }
+  .brand .s{ font-family:'Montserrat',sans-serif; font-size:.905rem; color:#4E5B59; font-weight:400; margin:.3rem 0 0 .2rem; line-height:1.1; }
+  @media(max-width:560px){ .brand .n{ font-size:1.65rem; } .brand .s{ font-size:.71rem; } }
   .r-title{ text-align:right; }
   .r-title h1{ margin:0; font-size:1.25rem; }
   .r-title div{ font-size:.75rem; opacity:.7; }
@@ -84,12 +86,34 @@
 
   .msg{ max-width:520px; margin:4rem auto; text-align:center; background:var(--paper); padding:2rem; border-radius:16px; box-shadow:var(--shadow); }
 
+  /* Forma da cabeça */
+  .shape-wrap{ display:grid; grid-template-columns:200px 1fr; gap:1.2rem; align-items:start; }
+  @media(max-width:640px){ .shape-wrap{ grid-template-columns:1fr; } }
+  .baby-shape{ text-align:center; background:#F5F8F2; border-radius:12px; padding:.6rem .6rem .7rem; }
+  .baby-shape svg{ width:150px; height:155px; display:block; margin:0 auto; }
+  .baby-shape .t{ font-family:'Fraunces',serif; font-size:.95rem; color:var(--sage-dk); font-weight:600; }
+  .baby-shape .c{ font-size:.66rem; opacity:.75; line-height:1.35; margin-top:.3rem; }
+  .legend{ display:flex; justify-content:center; gap:.8rem; font-size:.64rem; margin-top:.35rem; flex-wrap:wrap; }
+  .legend i{ display:inline-block; width:16px; height:0; vertical-align:middle; margin-right:.25rem; }
+  .scale-title{ font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; opacity:.7; margin:.1rem 0 .35rem; }
+  .scale-row{ display:grid; grid-template-columns:repeat(5,1fr); gap:.4rem; margin-bottom:.7rem; }
+  .scale-row .it{ text-align:center; border:1px solid transparent; border-radius:10px; padding:.25rem .15rem .35rem; position:relative; }
+  .scale-row .it svg{ width:100%; max-width:86px; height:auto; display:block; margin:0 auto; }
+  .scale-row .it .l{ font-size:.68rem; font-weight:600; }
+  .scale-row .it .r{ font-size:.58rem; opacity:.65; }
+  .scale-row .it.on{ border-color:var(--sage); background:#F5F8F2; }
+  .scale-row .it.on::after{ content:attr(data-tag); position:absolute; top:-.55rem; left:50%; transform:translateX(-50%);
+    background:var(--sage); color:#fff; font-size:.56rem; padding:.05rem .45rem; border-radius:999px; white-space:nowrap; }
+  .shape-note{ font-size:.66rem; opacity:.7; margin-top:.2rem; }
+
   @page{ size:A4; margin:12mm 12mm 12mm; }
   @media print{
     body{ background:#fff; padding:0; }
     .no-print{ display:none !important; }
     .sheet{ box-shadow:none; padding:0; max-width:none; border-radius:0; }
     .r-chart{ height:62mm; }
+    h2.sec{ break-after:avoid; page-break-after:avoid; }
+    h2.sec + section, h2.sec + table{ break-before:avoid; }
     .avoid{ break-inside:avoid; }
     .summary, .gauge .bar .seg, .brand .logo, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
@@ -176,6 +200,19 @@ function render(d){
   const isNormal = metric === 'ci' ? (last.ci != null && last.ci >= 75 && last.ci <= 85) : last.cvai < 3.5;
   if (isNormal) lines.push(`<b>Na última consulta, ${metric==='ci'?'o índice cefálico':'a assimetria'} estava dentro dos valores de referência.</b>`);
 
+  // Escalas de forma a mostrar, consoante o diagnóstico
+  const showCvaiScale = p.diagnosis !== 'braquicefalia';
+  const showCiScale = p.diagnosis !== 'plagiocefalia' && last.ci != null;
+  const cvaiLevel = last.cvaiClass ? last.cvaiClass.level : null;          // 1..5
+  const ciIdx = last.ci == null ? -1 : last.ci < 85 ? 0 : last.ci < 90 ? 1 : last.ci < 93 ? 2 : last.ci < 97 ? 3 : 4;
+  const scaleRows = [];
+  if (showCvaiScale) scaleRows.push({ title: 'Assimetria (plagiocefalia)', items: P.SHAPE_SCALES.cvai.map((x, i) => ({
+    label: x.label, range: 'CVAI ' + x.range, color: P.CVAI_SCALE[i].color, on: cvaiLevel === i + 1,
+    shape: { ci: 80, cvai: x.cvai, side: last.flatSide || 'direito' } })) });
+  if (showCiScale) scaleRows.push({ title: 'Achatamento posterior (braquicefalia)', items: P.SHAPE_SCALES.ci.map((x, i) => ({
+    label: x.label, range: 'IC ' + x.range, color: (P.classifyCI(x.ci) || {}).color, on: ciIdx === i,
+    shape: { ci: x.ci, cvai: 1 } })) });
+
   const lastNote = rows.slice().reverse().find(r => r.notes_parents);
 
   root.innerHTML = `
@@ -209,6 +246,28 @@ function render(d){
         <div class="hd"><span>Índice cefálico</span><b style="color:${last.ciClass.color}">${P.fmt(last.ci,1)} <span class="badge" style="background:${last.ciClass.bg};color:${last.ciClass.color};font-family:Inter">${last.ciClass.short}</span></b></div>
         ${scaleBar(CI_SEGS, 70, 102, rows.length>1&&first.ci!=null?first.ci:null, last.ci, 1)}
       </div>` : ''}
+    </section>
+
+
+    <h2 class="sec">Forma da cabeça · vista de cima</h2>
+    <section class="shape-wrap avoid">
+      <div class="baby-shape">
+        <div class="t">${esc(firstName)}</div>
+        ${P.headSvg({ ci: last.ci ?? 80, cvai: last.cvai, side: last.flatSide, highlight: true, label: 'Forma da cabeça de ' + firstName,
+            overlay: rows.length > 1 && first !== last ? { ci: first.ci ?? 80, cvai: first.cvai, side: first.flatSide || last.flatSide } : null })}
+        ${rows.length > 1 ? `<div class="legend"><span><i style="border-top:2px solid #33452F"></i>Hoje</span><span><i style="border-top:2px dashed #C0604A"></i>1.ª consulta</span></div>` : ''}
+        <div class="c">Silhueta desenhada a partir das medições de ${P.formatDate(last.measured_on)}${last.flatSide ? ` · achatamento atrás, lado ${last.flatSide}` : ''}. Não é uma fotografia.</div>
+      </div>
+      <div>
+        ${scaleRows.map(sc => `
+          <div class="scale-title">${sc.title}</div>
+          <div class="scale-row">${sc.items.map(it => `
+            <div class="it ${it.on ? 'on' : ''}" data-tag="${esc(firstName)}">
+              ${P.headSvg(it.shape)}
+              <div class="l" style="color:${it.color}">${it.label}</div><div class="r">${it.range}</div>
+            </div>`).join('')}</div>`).join('')}
+        <div class="shape-note">Exemplos ilustrativos de cada nível (vista de cima, nariz para cima; a direita do bebé fica à direita da imagem).</div>
+      </div>
     </section>
 
     ${rows.length > 1 ? `

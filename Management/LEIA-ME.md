@@ -13,7 +13,7 @@ Management/
 ├── Plagiocefalias/            Evolução craniana (ver Plagiocefalias/LEIA-ME.md)
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
-    └── functions/publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
+    └── functions/osteo-publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
 ```
 
 Os vales publicados continuam em `Vouchers/{clínica}/generated/`, com os mesmos endereços de sempre. Os endereços antigos (`/Vouchers/management.html`, `/Vouchers/generator.html` e as cópias em `reikizen/`) redirecionam para as páginas novas.
@@ -23,22 +23,30 @@ Os vales publicados continuam em `Vouchers/{clínica}/generated/`, com os mesmos
 | O quê | Antes | Agora |
 |---|---|---|
 | Login | Token do GitHub colado no browser | Email + palavra-passe (Supabase Auth) |
-| Configuração (serviços, clínicas, terapeutas, validades) | `Vouchers/data/config.json` (público) | Tabela `app_config`, chave `vouchers` |
-| Registo de vales | `registry.json` no GitHub | Tabela `vouchers` |
-| Ficheiro HTML do vale | Publicado pelo browser com o token | Publicado pela Edge Function `publish-voucher` (o token fica só no Supabase) |
+| Configuração (serviços, clínicas, terapeutas, validades) | `Vouchers/data/config.json` (público) | Tabela `osteo_config`, chave `vouchers` |
+| Registo de vales | `registry.json` no GitHub | Tabela `osteo_vouchers` |
+| Ficheiro HTML do vale | Publicado pelo browser com o token | Publicado pela Edge Function `osteo-publish-voucher` (o token fica só no Supabase) |
 | Plagiocefalias | — | Tabelas `plg_*` + bucket privado `plg-photos` |
+
+## Num projeto Supabase já existente
+
+O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistema foi pensado para **partilhar um projeto que já tenhas**:
+
+- Todas as tabelas, funções e o bucket têm prefixo próprio (`osteo_*`, `plg_*`, `plg-photos`, `osteo-publish-voucher`), por isso não colidem com as tabelas da outra aplicação.
+- Os utilizadores (Authentication) são partilhados entre as aplicações do projeto, mas só quem estiver em `osteo_admins` tem acesso a estes dados. Uma conta da outra aplicação não vê nada daqui, e vice-versa, desde que essa aplicação também tenha as suas próprias regras de acesso.
+- Se a outra aplicação precisar de registos públicos ligados, podes deixá-los ligados: quem se registar não tem acesso a nada daqui.
 
 ## Ativar
 
-1. **Esquema**: no Supabase (de preferência na região UE), abre o *SQL Editor* e corre `supabase/schema.sql`. Já traz a configuração atual dos vales.
+1. **Esquema**: no projeto Supabase que vais usar, abre o *SQL Editor* e corre `supabase/schema.sql`. Já traz a configuração atual dos vales e não toca em tabelas de outras aplicações.
 2. **Vale já emitido**: corre também o ficheiro `importar-vale-JT-502787.sql`, que te foi enviado à parte e não está no repositório por ter nomes de clientes.
-3. **Utilizadora**: em *Authentication → Users → Add user*, cria o teu email e palavra-passe. Em *Sign In / Providers*, **desliga "Allow new users to sign up"**.
+3. **Utilizadora**: em *Authentication → Users → Add user*, cria o teu email e palavra-passe (ou usa uma conta que já exista no projeto). Se a outra aplicação não precisar de registos públicos, desliga "Allow new users to sign up" em *Sign In / Providers*.
 4. **Administradora**:
    ```sql
-   insert into public.admins (user_id)
+   insert into public.osteo_admins (user_id)
    select id from auth.users where email = 'o-teu-email@exemplo.pt';
    ```
-5. **Edge Function**: em *Edge Functions → Deploy a new function → Via Editor*, dá-lhe o nome `publish-voucher`, cola o conteúdo de `supabase/functions/publish-voucher/index.ts` e faz *Deploy* (deixa "Verify JWT" ligado).
+5. **Edge Function**: em *Edge Functions → Deploy a new function → Via Editor*, dá-lhe o nome `osteo-publish-voucher`, cola o conteúdo de `supabase/functions/osteo-publish-voucher/index.ts` e faz *Deploy* (deixa "Verify JWT" ligado).
 6. **Token do GitHub (só no servidor)**: cria em github.com/settings/tokens um token *fine-grained* apenas para o repositório `JCosta/Osteo`, com a permissão *Contents: Read and write*. Em *Edge Functions → Secrets*, adiciona `GITHUB_TOKEN` com esse valor.
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
@@ -47,6 +55,6 @@ Sem `shared/config.js` preenchido, as Plagiocefalias abrem em modo demonstraçã
 
 ## Segurança
 
-- Todas as tabelas têm RLS: só utilizadores presentes em `admins` leem ou escrevem. A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
+- Todas as tabelas têm RLS: só utilizadores presentes em `osteo_admins` leem ou escrevem. A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
 - O token do GitHub nunca chega ao browser. A Edge Function confirma que quem pede é administradora e só escreve ficheiros em `Vouchers/{clínica}/generated/*.html`.
 - Os pais só acedem ao relatório de plagiocefalia através de um link com token aleatório, validade e possibilidade de revogação. Esse link nunca mostra notas internas, contactos nem fotos.

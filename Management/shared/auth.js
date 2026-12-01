@@ -25,7 +25,7 @@
   }
   async function isAdmin() {
     if (!sb) return false;
-    const r = await sb.rpc('is_admin');
+    const r = await sb.rpc('osteo_is_admin');
     return !r.error && r.data === true;
   }
   function goLogin() {

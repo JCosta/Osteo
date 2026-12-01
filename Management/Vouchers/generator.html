@@ -114,7 +114,7 @@
 <header>
   <a class="nav-link" href="./">Gestão de vales →</a>
   <h1>Gerador de Vouchers</h1>
-  <p>Preenche os dados, confirma na pré-visualização, e transfere o ficheiro pronto a colocar no repositório.</p>
+  <p>Preenche os dados, confirma na pré-visualização e publica — fica logo registado na gestão de vales.</p>
 </header>
 
 <div class="layout">
@@ -195,7 +195,7 @@ const GH_PAGES_BASE = ((window.MGMT_CONFIG || {}).PAGES_BASE || location.origin)
 /* ================================================================
    MULTI-CLÍNICA — cada clínica tem a sua pasta de vales publicados
    (Vouchers/{clinica}/generated/). O registo e a configuração vivem
-   no Supabase (tabelas vouchers e app_config).
+   no Supabase (tabelas osteo_vouchers e osteo_config).
    ================================================================ */
 function detectClinicSlugFromUrl(){
   const parts = window.location.pathname.split('/').filter(Boolean);
@@ -210,7 +210,7 @@ function getClinicFolder(clinicId){ return `Vouchers/${clinicId}/generated`; }
 
 /* ================================================================
    CONFIGURAÇÃO (Tipos de Consulta, Clínicas, Terapeutas, Validade)
-   — carregada do Supabase (tabela app_config, chave 'vouchers'),
+   — carregada do Supabase (tabela osteo_config, chave 'vouchers'),
    editável na página de Gestão. Os valores abaixo são só uma reserva,
    usada caso a configuração ainda não exista.
    ================================================================ */
@@ -247,7 +247,7 @@ let APP_CONFIG = FALLBACK_CONFIG;
 
 async function loadAppConfig(){
   try{
-    const { data: row, error } = await MGMT.sb.from('app_config').select('value').eq('key', 'vouchers').maybeSingle();
+    const { data: row, error } = await MGMT.sb.from('osteo_config').select('value').eq('key', 'vouchers').maybeSingle();
     if(error) throw new Error(error.message);
     if(row){
       const data = row.value;
@@ -583,7 +583,7 @@ function base64ToUtf8(b64){
 /* Acrescenta (ou atualiza, se já existir o mesmo ficheiro) o vale no
    registo da clínica — tabela "vouchers" no Supabase. */
 async function upsertRegistryEntry(_token, clinicId, entry){
-  const { data: existing, error: readErr } = await MGMT.sb.from('vouchers')
+  const { data: existing, error: readErr } = await MGMT.sb.from('osteo_vouchers')
     .select('data').eq('clinic_id', clinicId).eq('filename', entry.filename).maybeSingle();
   if(readErr) throw new Error(readErr.message);
   // ao republicar, mantém estado/agendamento/notas já registados
@@ -591,15 +591,15 @@ async function upsertRegistryEntry(_token, clinicId, entry){
     ? { ...entry, ...Object.fromEntries(Object.entries(existing.data).filter(([k]) =>
         ['status','appointmentDateIso','appointmentTime','patientPhone','calendarLink','usedDate','notes','cancelledAt','createdAt'].includes(k))) }
     : entry;
-  const { error } = await MGMT.sb.from('vouchers')
+  const { error } = await MGMT.sb.from('osteo_vouchers')
     .upsert({ clinic_id: clinicId, filename: entry.filename, data: merged }, { onConflict: 'clinic_id,filename' });
   if(error) throw new Error(error.message);
 }
 
-/* Publica o ficheiro através da Edge Function "publish-voucher"
+/* Publica o ficheiro através da Edge Function "osteo-publish-voucher"
    (o token do GitHub fica guardado no Supabase, nunca no browser). */
 async function publishFile(path, contentB64, message){
-  const { data, error } = await MGMT.sb.functions.invoke('publish-voucher', { body: { path, content: contentB64, message } });
+  const { data, error } = await MGMT.sb.functions.invoke('osteo-publish-voucher', { body: { path, content: contentB64, message } });
   if(error){
     let msg = error.message;
     try{ const b = await error.context.json(); if(b && b.error) msg = b.error; } catch(e){ /* sem corpo */ }

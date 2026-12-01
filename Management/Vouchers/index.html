@@ -84,6 +84,32 @@
   tbody tr:hover{ background:rgba(185,205,203,.15); }
   tbody tr.expiring{ background:rgba(192,96,74,.07); }
 
+  /* Telemóvel e tablet: cada vale passa a cartão, com todas as ações visíveis */
+  @media(max-width:1024px){
+    #content table, #content tbody, #content tr, #content td{ display:block; width:100%; }
+    #content table{ background:transparent; border-radius:0; overflow:visible; }
+    #content .table-wrap{ box-shadow:none; overflow:visible; border-radius:0; }
+    #content thead{ display:none; }
+    #content tbody tr{ background:var(--paper); border-radius:14px; padding:.7rem 1rem .9rem; margin-bottom:.8rem;
+      box-shadow:0 10px 24px -20px rgba(51,69,47,.45); }
+    #content tbody tr.expiring{ background:#FBEDE8; }
+    #content tbody td{ display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.4rem 0;
+      border-top:1px solid rgba(185,205,203,.35); text-align:right; font-size:.86rem; }
+    #content tbody td:first-child{ border-top:none; font-family:'Fraunces',serif; font-size:1.05rem; font-weight:600; }
+    #content tbody td::before{ content:attr(data-label); font-size:.64rem; text-transform:uppercase; letter-spacing:.08em;
+      opacity:.6; text-align:left; font-family:'Inter',sans-serif; font-weight:500; flex:none; }
+    #content tbody td[data-label="Ações"]{ display:block; padding-top:.7rem; }
+    #content tbody td[data-label="Ações"]::before{ display:none; }
+    #content .row-actions{ justify-content:flex-start; }
+    #content .row-actions a, #content .row-actions button{ padding:.5rem .9rem; font-size:.78rem; }
+    #content .notes-preview{ max-width:60vw; }
+  }
+  @media(min-width:640px) and (max-width:1024px){
+    #content tbody{ display:grid; grid-template-columns:1fr 1fr; gap:.9rem; align-items:start; }
+    #content tbody tr{ margin-bottom:0; }
+    #content .notes-preview{ max-width:28vw; }
+  }
+
   .pill{
     display:inline-block; padding:.25rem .7rem; border-radius:999px; font-size:.7rem; font-weight:500;
   }
@@ -185,8 +211,9 @@
   .chip-option.selected{ background:var(--sage); color:var(--cream); border-color:var(--sage); }
   .field-hint{ font-size:.74rem; opacity:.6; margin-top:.3rem; }
   .view-tabs{
-    display:flex; justify-content:center; gap:.6rem; margin-bottom:.5rem;
+    display:flex; justify-content:center; gap:.6rem; margin-bottom:.5rem; flex-wrap:wrap; padding:0 1rem;
   }
+  @media(max-width:560px){ .view-tabs{ gap:.4rem; } .view-tab{ padding:.45rem .95rem !important; font-size:.8rem !important; } }
   .view-tab{
     padding:.55rem 1.3rem; border-radius:999px; border:1px solid var(--sky); background:var(--paper);
     font-size:.85rem; cursor:pointer; color:var(--sage-dk); font-family:'Fraunces',serif;
@@ -222,6 +249,12 @@
     background:var(--sky); color:var(--sage-dk); white-space:nowrap;
   }
   .config-item-actions button.danger{ background:transparent; border:1px solid var(--red); color:var(--red); }
+  @media(max-width:560px){
+    .config-item{ flex-wrap:wrap; gap:.6rem; }
+    .config-item-info{ flex:1 1 100%; }
+    .config-item-actions{ flex-wrap:wrap; }
+    .config-section-head{ gap:.6rem; flex-wrap:wrap; }
+  }
   .config-empty{ font-size:.85rem; opacity:.6; padding:.5rem; }
 
   .clinic-context{
@@ -230,6 +263,7 @@
     box-shadow:0 10px 24px -20px rgba(51,69,47,.35);
   }
   .clinic-context select{
+    flex:1; min-width:0; max-width:420px;
     padding:.5rem .8rem; border:1px solid var(--sky); border-radius:8px;
     background:var(--cream); font-size:.9rem; font-family:'Fraunces',serif; color:var(--sage-dk);
   }
@@ -377,7 +411,7 @@
 <script>
 /* ================================================================
    MULTI-CLÍNICA — o registo de vales e a configuração vivem no
-   Supabase (tabelas vouchers e app_config), separados por clínica.
+   Supabase (tabelas osteo_vouchers e osteo_config), separados por clínica.
    Aparece um seletor para escolher a clínica a gerir.
    ================================================================ */
 function detectClinicSlugFromUrl(){
@@ -515,16 +549,16 @@ function render(){
 
     return `
     <tr data-filename="${e.filename}" class="${expiringClass}">
-      <td>${escapeHtml(e.to || '—')}</td>
-      <td>${escapeHtml(e.from || '—')}</td>
-      <td>${escapeHtml(e.service || '—')}</td>
-      <td>${escapeHtml(e.clinic || '—')}</td>
-      <td>${escapeHtml(e.voucherNumber || '—')}</td>
-      <td><span class="pill ${e.status}">${statusLabel[e.status] || e.status}</span></td>
-      <td>${escapeHtml(agendaInfo)}</td>
-      <td>${validityCell}</td>
-      <td><span class="notes-preview" title="${e.notes ? escapeHtml(e.notes) : ''}">${notesPreview}</span></td>
-      <td><div class="row-actions">${actions}</div></td>
+      <td data-label="Para">${escapeHtml(e.to || '—')}</td>
+      <td data-label="De">${escapeHtml(e.from || '—')}</td>
+      <td data-label="Serviço">${escapeHtml(e.service || '—')}</td>
+      <td data-label="Clínica">${escapeHtml(e.clinic || '—')}</td>
+      <td data-label="Nº vale">${escapeHtml(e.voucherNumber || '—')}</td>
+      <td data-label="Estado"><span class="pill ${e.status}">${statusLabel[e.status] || e.status}</span></td>
+      <td data-label="Consulta">${escapeHtml(agendaInfo)}</td>
+      <td data-label="Validade">${validityCell}</td>
+      <td data-label="Notas"><span class="notes-preview" title="${e.notes ? escapeHtml(e.notes) : ''}">${notesPreview}</span></td>
+      <td data-label="Ações"><div class="row-actions">${actions}</div></td>
     </tr>
   `;
   }).join('');
@@ -610,7 +644,7 @@ function getToken(){ return 'supabase'; }
    para gravar depois só as entradas que mudaram. */
 let registrySnapshot = {};
 async function readRegistryEntries(){
-  const { data, error } = await MGMT.sb.from('vouchers')
+  const { data, error } = await MGMT.sb.from('osteo_vouchers')
     .select('filename, data').eq('clinic_id', currentClinicId).order('created_at');
   if(error) throw new Error(error.message);
   registrySnapshot = {};
@@ -626,7 +660,7 @@ async function writeRegistryEntries(_token, entries){
   const changed = entries.filter(e => registrySnapshot[e.filename] !== JSON.stringify(e));
   if(!changed.length) return;
   const rows = changed.map(e => ({ clinic_id: currentClinicId, filename: e.filename, data: e }));
-  const { error } = await MGMT.sb.from('vouchers').upsert(rows, { onConflict: 'clinic_id,filename' });
+  const { error } = await MGMT.sb.from('osteo_vouchers').upsert(rows, { onConflict: 'clinic_id,filename' });
   if(error) throw new Error(error.message);
   changed.forEach(e => { registrySnapshot[e.filename] = JSON.stringify(e); });
 }
@@ -921,7 +955,7 @@ document.getElementById('stats-toggle').addEventListener('click', ()=>{
 
 /* ================================================================
    CONFIGURAÇÕES — Tipos de Consulta, Clínicas, Terapeutas, Validade
-   Tudo gravado no Supabase (app_config). Edição por perguntas
+   Tudo gravado no Supabase (osteo_config). Edição por perguntas
    sequenciais (prompt), simples e sem precisar de formulários novos.
    ================================================================ */
 
@@ -943,7 +977,7 @@ async function loadConfig(){
     document.getElementById('list-' + k).innerHTML = '<div class="config-empty">A carregar...</div>';
   });
   try{
-    const { data, error } = await MGMT.sb.from('app_config').select('value').eq('key', 'vouchers').maybeSingle();
+    const { data, error } = await MGMT.sb.from('osteo_config').select('value').eq('key', 'vouchers').maybeSingle();
     if(error) throw new Error(error.message);
     appConfig = data ? data.value : { ...DEFAULT_CONFIG };
     ['services','clinics','therapists','validityOptions'].forEach(k => { if(!Array.isArray(appConfig[k])) appConfig[k] = []; });
@@ -1240,7 +1274,7 @@ async function saveConfigAndRender(){
     renderClinicContext();
   }
   try{
-    const { error } = await MGMT.sb.from('app_config').upsert({ key: 'vouchers', value: appConfig });
+    const { error } = await MGMT.sb.from('osteo_config').upsert({ key: 'vouchers', value: appConfig });
     if(error) throw new Error(error.message);
   } catch(err){
     alert('Não foi possível gravar a configuração: ' + err.message);

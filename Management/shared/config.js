@@ -12,7 +12,7 @@ window.MGMT_CONFIG = {
   PAGES_BASE: 'https://osteojoana.bistrobit.fyi',
 
   CLINIC_NAME: 'Joana Teixeira',
-  CLINIC_SUBTITLE: 'Osteopatia Pediátrica',
+  CLINIC_SUBTITLE: 'Osteopata Pediátrica',
   CLINIC_CONTACT: '',      // ex.: 'osteojoana.bistrobit.fyi · 912 345 678'
   SHARE_DAYS_DEFAULT: 90,  // validade por omissão dos links de relatório para os pais
 };

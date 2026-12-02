@@ -11,8 +11,9 @@ Management/
 ├── Vouchers/
 │   ├── index.html             Gestão de vales (registo, agendamentos, configurações)
 │   └── generator.html         Gerador de vales
-├── Plagiocefalias/            Evolução craniana (ver Plagiocefalias/LEIA-ME.md)
-├── Definicoes/               Perfil profissional (nome, título, n.º da cédula) usado nos relatórios
+├── Plagiocefalias/            Assimetrias Cranianas — evolução craniana (ver Plagiocefalias/LEIA-ME.md)
+├── Definicoes/               Perfil profissional (cédula) e contactos profissionais (pediatras…)
+├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
     └── functions/osteo-publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
@@ -52,6 +53,10 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 6. **Token do GitHub (só no servidor)**: cria em github.com/settings/tokens um token *fine-grained* apenas para o repositório `JCosta/Osteo`, com a permissão *Contents: Read and write*. Em *Edge Functions → Secrets*, adiciona `GITHUB_TOKEN` com esse valor.
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
+
+**Auditoria**: a base de dados regista automaticamente cada criação, alteração e remoção (quem, quando, o que mudou) e cada abertura de um relatório partilhado. O registo só pode ser lido pelas administradoras e não pode ser alterado nem apagado pela aplicação. Os códigos dos links nunca são guardados por inteiro.
+
+**Partilha com profissionais de saúde**: na ficha do paciente, "Partilhar" → "Profissional de saúde". Escolhe-se o contacto (guardado em Definições), se incluem as notas clínicas, e é obrigatório confirmar o consentimento dos pais. O profissional recebe a versão clínica do relatório (medições detalhadas). Num projeto existente, corre `supabase/migracoes/2026-12-02-auditoria-partilha.sql`.
 
 **Lembretes**: na página inicial, tarefas por tipo (fatura, relatório clínico, contactar, remarcar, outro), ligadas ou não a um paciente, com data planeada, prazo e notas de acompanhamento. Num projeto existente, corre `supabase/migracoes/2026-12-02-lembretes.sql`. Para demonstrar, `supabase/exemplo-lembretes.sql` cria 7 lembretes fictícios (todos os grupos e tipos, com notas) — o próprio ficheiro tem a linha para os apagar.
 

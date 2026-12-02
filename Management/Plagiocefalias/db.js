@@ -29,7 +29,7 @@
       async listPatients() {
         const patients = must(await sb.from('plg_patients').select('*').order('name'));
         const ms = must(await sb.from('plg_measurements')
-          .select('id,patient_id,measured_on,diag_rf_lo,diag_lf_ro,length_mm,width_mm').order('measured_on'));
+          .select('id,patient_id,measured_on,diag_rf_lo,diag_lf_ro,length_mm,width_mm,clinic_id,clinic_name').order('measured_on'));
         return patients.map(p => Object.assign(p, { measurements: ms.filter(m => m.patient_id === p.id) }));
       },
       async getPatient(id) {
@@ -52,7 +52,7 @@
       async saveMeasurement(m) {
         const row = {};
         ['patient_id', 'measured_on', 'diag_rf_lo', 'diag_lf_ro', 'length_mm', 'width_mm', 'head_circ_cm',
-          'notes_internal', 'notes_parents', 'photo_path'].forEach(k => { row[k] = m[k] === '' || m[k] === undefined ? null : m[k]; });
+          'notes_internal', 'notes_parents', 'photo_path', 'clinic_id', 'clinic_name'].forEach(k => { row[k] = m[k] === '' || m[k] === undefined ? null : m[k]; });
         if (m.id) return must(await sb.from('plg_measurements').update(row).eq('id', m.id).select().single());
         return must(await sb.from('plg_measurements').insert(row).select().single());
       },
@@ -75,12 +75,25 @@
       async listShares(patientId) {
         return must(await sb.from('plg_shares').select('*').eq('patient_id', patientId).order('created_at', { ascending: false }));
       },
-      async createShare(patientId, days) {
+      async createShare(patientId, days, opts = {}) {
         const expires_at = days ? new Date(Date.now() + days * 86400000).toISOString() : null;
-        return must(await sb.from('plg_shares').insert({ patient_id: patientId, expires_at }).select().single());
+        const row = { patient_id: patientId, expires_at };
+        if (opts.audience === 'profissional') Object.assign(row, {
+          audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
+          include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed });
+        return must(await sb.from('plg_shares').insert(row).select().single());
+      },
+      async listContacts() {
+        const r = await sb.from('osteo_contacts').select('*').order('name');
+        if (r.error) throw new Error(r.error.message);
+        return r.data || [];
       },
       async revokeShare(token) { must(await sb.from('plg_shares').update({ revoked: true }).eq('token', token)); },
       async getReportByToken(token) { return must(await sb.rpc('plg_get_report', { p_token: token })); },
+      async getClinics() {
+        const r = must(await sb.from('osteo_config').select('value').eq('key', 'vouchers').maybeSingle());
+        return ((r && r.value && r.value.clinics) || []).map(c => ({ id: c.id, name: c.name, active: c.active !== false }));
+      },
       async getProfile() {
         const r = must(await sb.from('osteo_config').select('value').eq('key', 'perfil').maybeSingle());
         return r ? r.value : null;
@@ -116,7 +129,8 @@
         { patient_id: p2, measured_on: ago(5), diag_rf_lo: 142, diag_lf_ro: 130.5, length_mm: 131, width_mm: 112, head_circ_cm: 41.6 },
         { patient_id: p3, measured_on: ago(100), diag_rf_lo: 133, diag_lf_ro: 131, length_mm: 120, width_mm: 116, head_circ_cm: 41.0 },
         { patient_id: p3, measured_on: ago(45), diag_rf_lo: 137, diag_lf_ro: 135.5, length_mm: 126, width_mm: 118, head_circ_cm: 42.4 },
-      ].map(m => Object.assign({ id: uid(), notes_internal: '', notes_parents: '', photo_path: null }, m)),
+      ].map((m, i) => Object.assign({ id: uid(), notes_internal: '', notes_parents: '', photo_path: null,
+        clinic_id: i % 3 === 1 ? 'saluslive' : 'reikizen', clinic_name: i % 3 === 1 ? 'SalusLive - Centro Pediátrico' : 'Escola Reikizen' }, m)),
       shares: [],
     };
     let session = null;
@@ -160,12 +174,16 @@
       async removePhoto(path) { delete photos[path]; },
       async photoUrl(path) { return photos[path] || null; },
       async listShares(pid) { return clone(state.shares.filter(s => s.patient_id === pid)); },
-      async createShare(pid, days) {
-        const s = { token: 'demo' + uid().replace(/-/g, ''), patient_id: pid, revoked: false, view_count: 0,
-          expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null, created_at: new Date().toISOString() };
+      async createShare(pid, days, opts = {}) {
+        const s = Object.assign({ token: 'demo' + uid().replace(/-/g, ''), patient_id: pid, revoked: false, view_count: 0, audience: 'pais',
+          expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null, created_at: new Date().toISOString() },
+          opts.audience === 'profissional' ? { audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
+            include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed } : {});
         state.shares.unshift(s); return clone(s);
       },
+      async listContacts() { return [{ id: 'demo-c1', name: 'Dra. Ana Exemplo', specialty: 'Pediatria', institution: 'Hospital Fictício', email: 'pediatra@exemplo.pt', phone: '912000111' }]; },
       async revokeShare(token) { const s = state.shares.find(x => x.token === token); if (s) s.revoked = true; },
+      async getClinics() { return [{ id: 'reikizen', name: 'Escola Reikizen', active: true }, { id: 'saluslive', name: 'SalusLive - Centro Pediátrico', active: true }, { id: 'marclinic', name: 'Mar Clinic', active: false }]; },
       async getProfile() { return { nome: 'Joana Teixeira', titulo: 'Osteopata Pediátrica', cedula: '00000 (exemplo)', contacto: '', email: '' }; },
       async getReportByToken() {
         // Em demo, o relatório por link mostra sempre a primeira paciente de exemplo.

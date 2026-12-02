@@ -159,3 +159,30 @@ legend{ font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacit
 .lightbox img{ max-width:100%; max-height:100%; border-radius:12px; }
 
 .toast{ position:fixed; bottom:1.2rem; left:50%; transform:translateX(-50%); background:var(--sage-dk); color:var(--cream); padding:.6rem 1.1rem; border-radius:999px; font-size:.82rem; z-index:70; box-shadow:var(--shadow); }
+
+/* sugestões para casa (janela de medição) */
+.advice{ margin-top:1rem; }
+.advice details{ border:1px solid rgba(185,205,203,.9); border-radius:12px; background:#FAFBF7; }
+.advice summary{ cursor:pointer; padding:.7rem .9rem; font-size:.85rem; font-weight:600; color:var(--sage-dk); list-style:none; }
+.advice summary::-webkit-details-marker{ display:none; }
+.advice summary::after{ content:'▾'; float:right; opacity:.5; }
+.advice details:not([open]) summary::after{ content:'▸'; }
+.advice summary small{ font-weight:400; opacity:.65; }
+.adv-list{ display:flex; flex-direction:column; gap:.35rem; padding:0 .9rem; }
+.adv-item{ display:flex; gap:.55rem; align-items:flex-start; font-size:.8rem; line-height:1.4; cursor:pointer; padding:.3rem .2rem; border-radius:8px; }
+.adv-item:hover{ background:rgba(92,122,94,.06); }
+.adv-item input{ margin-top:.15rem; accent-color:var(--sage); flex:none; width:16px; height:16px; }
+.adv-actions{ padding:.6rem .9rem .2rem; }
+.adv-clin{ margin:.6rem .9rem 0; padding-top:.6rem; border-top:1px dashed rgba(185,205,203,.9); }
+.adv-h{ font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; opacity:.7; margin-bottom:.35rem; }
+.adv-tip{ font-size:.76rem; line-height:1.4; padding:.4rem .6rem; border-radius:8px; margin-bottom:.35rem; background:#EEF2EC; }
+.adv-tip.warn{ background:#FAEBD3; color:#7a4a17; }
+.adv-src{ font-size:.66rem; opacity:.6; padding:.5rem .9rem .8rem; }
+
+/* partilha: pais / profissional */
+.seg{ display:flex; background:#EEF1EA; border-radius:999px; padding:.25rem; gap:.25rem; margin:.6rem 0 .3rem; }
+.seg-b{ flex:1; border:none; background:transparent; border-radius:999px; padding:.5rem .6rem; font-size:.82rem; cursor:pointer; color:var(--sage-dk); font-family:inherit; }
+.seg-b.on{ background:var(--paper); box-shadow:0 4px 10px -6px rgba(51,69,47,.45); font-weight:600; }
+.chk{ display:flex; gap:.55rem; align-items:flex-start; font-size:.8rem; line-height:1.4; margin-top:.7rem; cursor:pointer; }
+.chk input{ margin-top:.15rem; accent-color:var(--sage); width:16px; height:16px; flex:none; }
+.chk.consent{ background:#FFF6E8; border:1px solid #F0D3A6; border-radius:10px; padding:.6rem .7rem; }

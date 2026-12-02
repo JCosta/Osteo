@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Auditoria · Gestão</title>
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<style>
+  :root{ --cream:#FBF5EA; --paper:#FFFDF8; --sage:#5C7A5E; --sage-dk:#33452F; --apricot:#E2985F; --sky:#B9CDCB; --red:#C0604A; --blue:#3F6A8A;
+    --shadow:0 14px 30px -22px rgba(51,69,47,.35); }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--cream); font-family:'Inter',sans-serif; color:var(--sage-dk); min-height:100vh; padding-bottom:3rem; }
+  header{ padding:2rem 1.5rem 1rem; text-align:center; }
+  h1{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.6rem; margin:0; }
+  header p{ font-size:.85rem; opacity:.7; margin:.4rem auto 0; max-width:640px; }
+  .view-tabs{ display:flex; justify-content:center; gap:.6rem; margin-bottom:1rem; flex-wrap:wrap; padding:0 1rem; }
+  .view-tab{ padding:.55rem 1.3rem; border-radius:999px; border:1px solid var(--sky); background:var(--paper); font-size:.85rem;
+    color:var(--sage-dk); font-family:'Fraunces',serif; text-decoration:none; }
+  .view-tab.active{ background:var(--sage); color:var(--cream); border-color:var(--sage); }
+  @media(max-width:560px){ .view-tabs{ gap:.4rem; } .view-tab{ padding:.45rem .95rem; font-size:.8rem; } }
+  main{ max-width:1100px; margin:0 auto; padding:0 1.5rem; }
+  @media(max-width:560px){ main{ padding:0 .8rem; } }
+
+  .filters{ background:var(--paper); border-radius:16px; padding:1rem 1.1rem; box-shadow:var(--shadow); display:grid;
+    grid-template-columns:repeat(4, minmax(0,1fr)) minmax(0,1.4fr) auto; gap:.6rem; align-items:end; margin-bottom:1rem; }
+  @media(max-width:980px){ .filters{ grid-template-columns:1fr 1fr; } .filters .grow{ grid-column:1/-1; } }
+  @media(max-width:480px){ .filters{ grid-template-columns:1fr; } }
+  .filters label{ display:flex; flex-direction:column; gap:.25rem; font-size:.68rem; text-transform:uppercase; letter-spacing:.07em; opacity:.85; }
+  .filters select, .filters input{ padding:.5rem .7rem; border:1px solid var(--sky); border-radius:10px; background:var(--cream);
+    font-family:inherit; font-size:.85rem; color:var(--sage-dk); text-transform:none; letter-spacing:0; min-width:0; }
+  .btn{ border:none; border-radius:999px; padding:.55rem 1.1rem; font-size:.8rem; cursor:pointer; background:var(--sage); color:var(--cream); font-family:inherit; white-space:nowrap; }
+  .btn.ghost{ background:var(--paper); color:var(--sage-dk); border:1px solid var(--sky); }
+
+  .summary{ font-size:.8rem; opacity:.8; margin:0 0 .6rem .2rem; }
+  .day{ font-size:.7rem; text-transform:uppercase; letter-spacing:.09em; opacity:.7; margin:1rem 0 .4rem .2rem; }
+  .ev{ background:var(--paper); border-radius:12px; box-shadow:0 8px 18px -16px rgba(51,69,47,.5); margin-bottom:.45rem;
+    border-left:4px solid var(--sky); }
+  .ev.INSERT{ border-left-color:var(--sage); } .ev.UPDATE{ border-left-color:var(--apricot); } .ev.DELETE{ border-left-color:var(--red); }
+  .ev.VIEW{ border-left-color:var(--blue); }
+  .ev-h{ display:flex; gap:.8rem; align-items:flex-start; padding:.65rem .9rem; cursor:pointer; }
+  .ev-time{ font-size:.75rem; opacity:.6; font-variant-numeric:tabular-nums; min-width:3.2rem; padding-top:.1rem; }
+  .ev-body{ flex:1; min-width:0; }
+  .ev-t{ font-size:.86rem; line-height:1.4; overflow-wrap:anywhere; }
+  .ev-t b{ font-weight:600; }
+  .ev-m{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.25rem; font-size:.7rem; }
+  .tag{ border-radius:999px; padding:.05rem .5rem; background:#EEF1EA; white-space:nowrap; }
+  .tag.op-INSERT{ background:#E3EBDF; color:#3E5A40; } .tag.op-UPDATE{ background:#FAEBD3; color:#7a4a17; }
+  .tag.op-DELETE{ background:#F6DED2; color:#8F3F2B; } .tag.op-VIEW{ background:#E2ECF3; color:#2F5574; }
+  .who{ opacity:.7; }
+  .ev-chev{ opacity:.35; }
+  .diff{ display:none; padding:0 .9rem .8rem 4.9rem; }
+  @media(max-width:560px){ .diff{ padding-left:.9rem; } .ev-time{ min-width:2.8rem; } }
+  .ev.open .diff{ display:block; }
+  .diff table{ width:100%; border-collapse:collapse; font-size:.76rem; }
+  .diff th{ text-align:left; font-size:.62rem; text-transform:uppercase; letter-spacing:.07em; opacity:.6; padding:.3rem .4rem; border-bottom:1px solid var(--sky); }
+  .diff td{ padding:.35rem .4rem; border-bottom:1px solid rgba(185,205,203,.4); vertical-align:top; overflow-wrap:anywhere; }
+  .diff td.f{ white-space:nowrap; opacity:.75; width:1%; }
+  .diff .old{ color:#8F3F2B; text-decoration:line-through; text-decoration-color:rgba(143,63,43,.4); }
+  .diff .new{ color:#3E5A40; }
+  .diff pre{ margin:0; white-space:pre-wrap; font-size:.7rem; max-height:160px; overflow:auto; }
+  .empty, .msg{ text-align:center; padding:2.5rem 1rem; opacity:.7; font-size:.9rem; }
+  .msg.err{ color:var(--red); opacity:1; }
+  .more{ display:flex; justify-content:center; margin-top:1rem; }
+  .note{ font-size:.72rem; opacity:.65; text-align:center; margin-top:1.4rem; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Auditoria</h1>
+  <p>Registo automático de tudo o que é criado, alterado ou apagado na Gestão, e de cada abertura dos relatórios partilhados.</p>
+</header>
+<nav class="view-tabs">
+  <a class="view-tab" href="../">← Painel</a>
+  <a class="view-tab" href="../Definicoes/">Definições</a>
+  <a class="view-tab active" href="./">Auditoria</a>
+</nav>
+
+<main id="root"><div class="msg">A carregar…</div></main>
+
+<script>
+(async function(){
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const root = document.getElementById('root');
+  if (!MGMT.configured){ root.innerHTML = '<div class="msg">O Supabase ainda não está configurado (Management/shared/config.js).</div>'; return; }
+  await MGMT.requireAdmin();
+  const sb = MGMT.sb;
+  const PAGE = 200;
+
+  /* ---------- vocabulário ---------- */
+  const MODULES = {
+    assimetrias: { label: 'Assimetrias Cranianas', tables: ['plg_patients','plg_measurements'] },
+    partilhas:   { label: 'Partilhas de relatórios', tables: ['plg_shares'] },
+    vales:       { label: 'Vales', tables: ['osteo_vouchers'] },
+    lembretes:   { label: 'Lembretes', tables: ['osteo_tasks','osteo_task_notes'] },
+    definicoes:  { label: 'Configuração e contactos', tables: ['osteo_config','osteo_contacts','osteo_admins'] },
+  };
+  const ENTITY = {
+    plg_patients: 'o paciente', plg_measurements: 'a medição', plg_shares: 'a partilha do relatório',
+    osteo_vouchers: 'o vale', osteo_tasks: 'o lembrete', osteo_task_notes: 'uma nota no lembrete',
+    osteo_contacts: 'o contacto', osteo_admins: 'uma administradora', osteo_config: 'a configuração',
+  };
+  const FIELDS = {
+    name: 'Nome', birth_date: 'Data de nascimento', guardian_name: 'Encarregado de educação', guardian_contact: 'Contacto',
+    diagnosis: 'Diagnóstico', notes: 'Notas', archived: 'Arquivado', measured_on: 'Data da consulta',
+    diag_rf_lo: 'Diagonal D→E', diag_lf_ro: 'Diagonal E→D', length_mm: 'Comprimento', width_mm: 'Largura',
+    head_circ_cm: 'Perímetro cefálico', notes_internal: 'Nota interna', notes_parents: 'Nota para os pais',
+    photo_path: 'Foto', clinic_id: 'Clínica (id)', clinic_name: 'Clínica', title: 'Título', category: 'Tipo',
+    patient_name: 'Paciente', planned_date: 'Data planeada', due_date: 'Prazo', status: 'Estado', done_at: 'Concluído em',
+    body: 'Texto', specialty: 'Especialidade', institution: 'Instituição', email: 'Email', phone: 'Telefone',
+    expires_at: 'Validade', revoked: 'Revogado', audience: 'Destinatário', recipient_name: 'Nome do destinatário',
+    include_internal_notes: 'Inclui notas clínicas', consent_confirmed: 'Consentimento dos pais', value: 'Valor', data: 'Dados',
+  };
+  const HIDE = new Set(['id','created_at','updated_at','patient_id','task_id','contact_id','created_by','user_id','view_count','last_viewed_at','key','clinic_id']);
+
+  let rows = [], patients = {}, offset = 0, done = false;
+  const f = { period: '30', module: '', op: '', actor: '', q: '' };
+
+  try {
+    const p = await sb.from('plg_patients').select('id,name');
+    (p.data || []).forEach(x => { patients[x.id] = x.name; });
+  } catch (e) { /* nomes são opcionais */ }
+
+  /* ---------- descrição legível ---------- */
+  const fmtDate = iso => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
+  function isView(r){ return r.table_name === 'plg_shares' && r.op === 'UPDATE' && (r.changed || []).every(c => c === 'view_count' || c === 'last_viewed_at'); }
+  function kind(r){ return isView(r) ? 'VIEW' : r.op; }
+  function actor(r){
+    if (r.actor_email) return r.actor_email;
+    if (r.actor_role === 'anon') return 'Sem sessão (link partilhado)';
+    if (r.actor_role === 'postgres' || r.actor_role === 'supabase_admin') return 'SQL Editor do Supabase';
+    return r.actor_role || 'desconhecido';
+  }
+  function subject(r){
+    const d = Object.assign({}, r.context || {}, r.old_data || {}, r.new_data || {});
+    if (d.voucherNumber && !d.data) d.data = { voucherNumber: d.voucherNumber, to: d.to };
+    const pat = d.patient_id ? patients[d.patient_id] : null;
+    switch (r.table_name) {
+      case 'plg_patients': return d.name || patients[r.row_id] || '';
+      case 'plg_measurements': return [d.measured_on ? 'de ' + fmtDate(d.measured_on) : '', pat || ''].filter(Boolean).join(' — ');
+      case 'plg_shares': return [d.audience === 'profissional' ? 'para profissional' + (d.recipient_name ? ' (' + d.recipient_name + ')' : '') : (d.audience ? 'para os pais' : ''), pat].filter(Boolean).join(' — ');
+      case 'osteo_vouchers': { const v = d.data || {}; return [v.voucherNumber, v.to ? 'para ' + v.to : ''].filter(Boolean).join(' ') || r.row_id; }
+      case 'osteo_tasks': return d.title || '';
+      case 'osteo_task_notes': return '';
+      case 'osteo_contacts': return [d.name, d.specialty].filter(Boolean).join(' · ');
+      case 'osteo_config': return r.row_id === 'perfil' ? '(perfil profissional)' : r.row_id === 'vouchers' ? '(vales: serviços, clínicas, terapeutas)' : r.row_id;
+      default: return r.row_id || '';
+    }
+  }
+  function sentence(r){
+    const who = `<b>${esc(actor(r))}</b>`;
+    const subj = subject(r);
+    if (isView(r)) return `${who} abriu o relatório partilhado ${esc(subj)}`;
+    if (r.table_name === 'plg_shares' && r.op === 'UPDATE' && (r.changed || []).includes('revoked') && r.new_data && r.new_data.revoked) return `${who} revogou a partilha do relatório ${esc(subj)}`;
+    if (r.table_name === 'osteo_tasks' && r.op === 'UPDATE' && (r.changed || []).includes('status'))
+      return `${who} ${r.new_data.status === 'concluida' ? 'concluiu' : 'reabriu'} o lembrete <b>${esc(subj)}</b>`;
+    const verb = { INSERT: 'criou', UPDATE: 'alterou', DELETE: 'apagou' }[r.op];
+    return `${who} ${verb} ${ENTITY[r.table_name] || r.table_name}${subj ? ` <b>${esc(subj)}</b>` : ''}`;
+  }
+  const val = v => {
+    if (v == null || v === '') return '<span style="opacity:.4">—</span>';
+    if (typeof v === 'boolean') return v ? 'sim' : 'não';
+    if (typeof v === 'object') return `<pre>${esc(JSON.stringify(v, null, 1))}</pre>`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
+    return esc(v);
+  };
+  function diffTable(r){
+    const o = r.old_data || {}, n = r.new_data || {};
+    let keys = r.op === 'UPDATE' ? (r.changed || []) : Object.keys(r.op === 'DELETE' ? o : n);
+    keys = keys.filter(k => !HIDE.has(k));
+    if (!keys.length) return '<div style="font-size:.75rem;opacity:.6">Sem detalhes adicionais.</div>';
+    const head = r.op === 'UPDATE' ? '<tr><th>Campo</th><th>Antes</th><th>Depois</th></tr>' : '<tr><th>Campo</th><th>Valor</th></tr>';
+    return `<table>${head}${keys.map(k => r.op === 'UPDATE'
+      ? `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td class="old">${val(o[k])}</td><td class="new">${val(n[k])}</td></tr>`
+      : `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td>${val((r.op === 'DELETE' ? o : n)[k])}</td></tr>`).join('')}</table>`;
+  }
+
+  /* ---------- dados ---------- */
+  function query(){
+    let q = sb.from('osteo_audit').select('*').order('id', { ascending: false });
+    if (f.period !== 'all') q = q.gte('at', new Date(Date.now() - Number(f.period) * 86400000).toISOString());
+    if (f.module) q = q.in('table_name', MODULES[f.module].tables);
+    if (f.op && f.op !== 'VIEW') q = q.eq('op', f.op);
+    if (f.op === 'VIEW') q = q.eq('table_name', 'plg_shares').eq('op', 'UPDATE');
+    if (f.actor === '__anon') q = q.eq('actor_role', 'anon');
+    else if (f.actor) q = q.eq('actor_email', f.actor);
+    return q;
+  }
+  async function load(reset){
+    if (reset){ rows = []; offset = 0; done = false; }
+    const { data, error } = await query().range(offset, offset + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows = rows.concat(data || []); offset += (data || []).length; done = (data || []).length < PAGE;
+  }
+  function visible(){
+    const q = f.q.trim().toLowerCase();
+    return rows.filter(r => {
+      if (f.op === 'VIEW' && !isView(r)) return false;
+      if (f.op === 'UPDATE' && isView(r)) return false;
+      if (!q) return true;
+      return (actor(r) + ' ' + subject(r) + ' ' + JSON.stringify(r.old_data || {}) + JSON.stringify(r.new_data || {})).toLowerCase().includes(q);
+    });
+  }
+
+  /* ---------- interface ---------- */
+  async function actorsList(){
+    const { data } = await sb.from('osteo_audit').select('actor_email').order('id', { ascending: false }).range(0, 999);
+    return [...new Set((data || []).map(x => x.actor_email).filter(Boolean))];
+  }
+  const actors = await actorsList().catch(() => []);
+
+  root.innerHTML = `
+    <form class="filters" id="flt" onsubmit="return false">
+      <label>Período<select name="period"><option value="1">Últimas 24 h</option><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="365">12 meses</option><option value="all">Tudo</option></select></label>
+      <label>Módulo<select name="module"><option value="">Todos</option>${Object.entries(MODULES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}</select></label>
+      <label>Ação<select name="op"><option value="">Todas</option><option value="INSERT">Criações</option><option value="UPDATE">Alterações</option><option value="DELETE">Remoções</option><option value="VIEW">Aberturas de relatórios partilhados</option></select></label>
+      <label>Utilizador<select name="actor"><option value="">Todos</option>${actors.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('')}<option value="__anon">Sem sessão (links)</option></select></label>
+      <label class="grow">Procurar<input name="q" type="search" placeholder="Nome do paciente, vale, texto…"></label>
+      <button class="btn ghost" type="button" id="csv">Exportar CSV</button>
+    </form>
+    <div id="list"><div class="msg">A carregar…</div></div>
+    <p class="note">O registo é criado pela própria base de dados e não pode ser alterado nem apagado a partir da aplicação.<br>Os códigos dos links partilhados nunca são guardados por inteiro.</p>`;
+
+  const list = document.getElementById('list');
+  function render(){
+    const vis = visible();
+    if (!vis.length){ list.innerHTML = '<div class="empty">Sem registos para estes filtros.</div>'; return; }
+    let html = `<div class="summary">${vis.length} registo${vis.length === 1 ? '' : 's'}${done ? '' : ' (há mais — carrega abaixo)'}</div>`, lastDay = '';
+    vis.forEach((r, i) => {
+      const d = new Date(r.at), day = d.toLocaleDateString('pt-PT', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+      if (day !== lastDay){ html += `<div class="day">${esc(day)}</div>`; lastDay = day; }
+      const k = kind(r), mod = Object.values(MODULES).find(m => m.tables.includes(r.table_name));
+      html += `<div class="ev ${k}" data-i="${i}">
+        <div class="ev-h"><div class="ev-time">${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</div>
+          <div class="ev-body"><div class="ev-t">${sentence(r)}</div>
+            <div class="ev-m"><span class="tag op-${k}">${{ INSERT: 'Criação', UPDATE: 'Alteração', DELETE: 'Remoção', VIEW: 'Abertura de link' }[k]}</span>
+              ${mod ? `<span class="tag">${esc(mod.label)}</span>` : ''}
+              ${r.op === 'UPDATE' && !isView(r) ? `<span class="who">${(r.changed || []).map(c => esc(FIELDS[c] || c)).join(', ')}</span>` : ''}</div></div>
+          <span class="ev-chev">▾</span></div>
+        <div class="diff">${diffTable(r)}</div></div>`;
+    });
+    if (!done) html += '<div class="more"><button class="btn ghost" id="more">Carregar mais</button></div>';
+    list.innerHTML = html;
+    list.querySelectorAll('.ev-h').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
+    const more = document.getElementById('more');
+    if (more) more.onclick = async () => { more.disabled = true; await load(false); render(); };
+  }
+  async function reload(){
+    list.innerHTML = '<div class="msg">A carregar…</div>';
+    try { await load(true); render(); }
+    catch (err){
+      list.innerHTML = `<div class="msg err">Não consegui ler a auditoria: ${esc(err.message)}${/osteo_audit|does not exist|schema cache/i.test(err.message) ? '<br><small>Falta correr a migração <code>2026-12-02-auditoria-partilha.sql</code> no Supabase.</small>' : ''}</div>`;
+    }
+  }
+  const form = document.getElementById('flt');
+  form.addEventListener('change', e => { if (e.target.name === 'q') return; f[e.target.name] = e.target.value; reload(); });
+  form.q.addEventListener('input', e => { f.q = e.target.value; render(); });
+  document.getElementById('csv').onclick = () => {
+    const vis = visible(), q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const lines = [['Data/hora', 'Utilizador', 'Ação', 'Tabela', 'Registo', 'Descrição', 'Campos alterados', 'Antes', 'Depois'].map(q).join(';')];
+    vis.forEach(r => lines.push([new Date(r.at).toLocaleString('pt-PT'), actor(r), { INSERT: 'Criação', UPDATE: 'Alteração', DELETE: 'Remoção', VIEW: 'Abertura de link' }[kind(r)],
+      r.table_name, r.row_id, sentence(r).replace(/<[^>]+>/g, ''), (r.changed || []).join(', '), JSON.stringify(r.old_data || ''), JSON.stringify(r.new_data || '')].map(q).join(';')));
+    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `auditoria_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  await reload();
+})();
+</script>
+</body>
+</html>

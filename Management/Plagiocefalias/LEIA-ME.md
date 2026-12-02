@@ -7,6 +7,7 @@ Módulo do site `osteojoana.bistrobit.fyi` para registar medições cranianas, a
 | `index.html` | Pacientes, medições, gráficos, links para os pais |
 | `relatorio.html` | Relatório A4 (imprimir / guardar PDF). Abre com `?p=<id>` (sessão da administradora) ou `?t=<token>` (pais) |
 | `calc.js` | Fórmulas, escalas de gravidade e tendência entre consultas |
+| `advice.js` | Sugestões de recomendações para casa (CNS/AANS/AAP 2016, AAP 2022) — rascunho editável na janela de medição |
 | `db.js` | Acesso ao Supabase (ou modo demonstração) |
 | `plg.css` | Estilos |
 
@@ -20,6 +21,14 @@ Ativação, login e esquema Supabase: ver `../LEIA-ME.md` (comum a toda a Gestã
 - **Tendência** entre consultas: variação ≥ 0,5 pontos conta como "Melhorou" ou "Piorou"; abaixo disso, "Estável" (`TREND_THRESHOLD` em `calc.js`). Para o IC, melhorar = aproximar-se de 75–85.
 - **Sem previsões**: o módulo não estima tempos de recuperação. A evolução depende de muitos fatores fora do controlo da terapeuta, por isso só se mostram valores medidos e a tendência entre consultas.
 - **Lado do achatamento** (sugerido, só com CVAI ≥ 3,5): a diagonal mais curta termina no occipital achatado.
+
+## Sugestões para casa
+
+Na janela de nova medição, as sugestões mudam conforme o CVAI, o índice cefálico, a idade e o lado achatado. A terapeuta escolhe quais usar e insere-as na nota para os pais, onde as pode editar. As notas clínicas (gravidade, quando referenciar) só aparecem para a terapeuta. Não há previsões de evolução.
+
+## Clínica por medição
+
+Cada medição guarda a clínica onde foi feita (lista das clínicas da configuração dos vales). Aparece no histórico, no relatório e permite filtrar pacientes por clínica. Num projeto existente, correr `../supabase/migracoes/2026-12-02-clinica-medicao.sql`.
 
 ## Segurança
 

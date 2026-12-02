@@ -1,7 +1,7 @@
-/* Configuração comum da área de Gestão (Vouchers + Plagiocefalias).
+/* Configuração comum da área de Gestão (Vouchers + Assimetrias Cranianas).
  * A "anon key" do Supabase é pública por natureza: a segurança vem das
  * regras RLS em supabase/schema.sql (só administradoras leem/escrevem).
- * Com SUPABASE_URL vazio, as Plagiocefalias abrem em MODO DEMONSTRAÇÃO
+ * Com SUPABASE_URL vazio, as Assimetrias Cranianas abrem em MODO DEMONSTRAÇÃO
  * e os Vouchers ficam indisponíveis.
  */
 window.MGMT_CONFIG = {

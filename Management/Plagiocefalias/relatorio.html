@@ -85,6 +85,12 @@
   @media(max-width:640px){ .gloss{ grid-template-columns:1fr; } }
   .foot{ margin-top:1.2rem; padding-top:.6rem; border-top:1px solid rgba(185,205,203,.8); font-size:.66rem; opacity:.7; display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
 
+  .rcp{ font-size:.72rem; margin-top:.2rem; }
+  .clin{ background:#F3F6FA; border-left:4px solid #5C7FA6; border-radius:8px; padding:.8rem 1.1rem; font-size:.84rem; margin-top:.8rem; }
+  .clin p{ margin:.2rem 0; } .clin .big{ font-family:'Fraunces',serif; font-size:1rem; }
+  table.hist.pro{ font-size:.7rem; } table.hist.pro th{ font-size:.55rem; }
+  .units{ font-size:.62rem; opacity:.65; margin:.3rem 0 0; }
+  .hidden{ display:none !important; }
   .msg{ max-width:520px; margin:4rem auto; text-align:center; background:var(--paper); padding:2rem; border-radius:16px; box-shadow:var(--shadow); }
 
   /* Forma da cabeça */
@@ -118,7 +124,7 @@
     .avoid{ break-inside:avoid; }
     .summary, .gauge .bar .seg, .brand .logo, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-    table.hist{ display:table !important; } .hist-cards{ display:none !important; }
+    table.hist:not(.hidden){ display:table !important; } .hist-cards{ display:none !important; }
     .pt{ grid-template-columns:repeat(4,1fr) !important; } .gauges, .r-charts, .gloss{ grid-template-columns:1fr 1fr !important; }
   }
 </style>
@@ -149,13 +155,16 @@ async function load(){
   if (token){
     const data = await db.getReportByToken(token);
     if (!data) return fail('Este link expirou ou foi revogado. Por favor, peça um novo link à osteopata.');
-    return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at, perfil: data.perfil };
+    return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at, perfil: data.perfil,
+             audience: data.audience || 'pais', recipient: data.recipient || null, clinicalNotes: data.clinical_notes || null };
   }
   if (pid){
     await db.requireAdmin();
     const p = await db.getPatient(pid);
     const perfil = await db.getProfile().catch(() => null);
-    return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin', perfil };
+    if (params.get('v') === 'pro')   // versão para profissionais (inclui notas clínicas)
+      return { patient: p, measurements: p.measurements, mode: 'admin', perfil, audience: 'profissional', recipient: null, clinicalNotes: p.notes || null };
+    return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin', perfil, audience: 'pais' };
   }
   return fail('Link incompleto.');
 }
@@ -212,21 +221,24 @@ function render(d){
   const cvaiLevel = last.cvaiClass ? last.cvaiClass.level : null;          // 1..5
   const ciIdx = last.ci == null ? -1 : last.ci < 85 ? 0 : last.ci < 90 ? 1 : last.ci < 93 ? 2 : last.ci < 97 ? 3 : 4;
   const scaleRows = [];
-  if (showCvaiScale) scaleRows.push({ title: 'Assimetria (plagiocefalia)', items: P.SHAPE_SCALES.cvai.map((x, i) => ({
+  if (showCvaiScale) scaleRows.push({ title: 'Assimetria Lateral (plagiocefalia)', items: P.SHAPE_SCALES.cvai.map((x, i) => ({
     label: x.label, range: 'CVAI ' + x.range, color: P.CVAI_SCALE[i].color, on: cvaiLevel === i + 1,
     shape: { ci: 80, cvai: x.cvai, side: last.flatSide || 'direito' } })) });
-  if (showCiScale) scaleRows.push({ title: 'Achatamento posterior (braquicefalia)', items: P.SHAPE_SCALES.ci.map((x, i) => ({
+  if (showCiScale) scaleRows.push({ title: 'Assimetria Posterior (braquicefalia)', items: P.SHAPE_SCALES.ci.map((x, i) => ({
     label: x.label, range: 'IC ' + x.range, color: (P.classifyCI(x.ci) || {}).color, on: ciIdx === i,
     shape: { ci: x.ci, cvai: 1 } })) });
 
   const lastNote = rows.slice().reverse().find(r => r.notes_parents);
+  const showLocal = rows.some(r => r.clinic_name);
+  const pro = d.audience === 'profissional';
+  const rcp = d.recipient ? [d.recipient.name, d.recipient.specialty, d.recipient.institution].filter(Boolean).join(' · ') : '';
 
   root.innerHTML = `
   <article class="sheet">
     <header class="r-head">
       <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(prof.nome)}" width="76" height="76">
         <div><div class="n">${esc(prof.nome)}</div><div class="s">${esc(prof.titulo)}</div>${cedulaTxt ? `<div class="ced">${esc(cedulaTxt)}</div>` : ''}</div></div>
-      <div class="r-title"><h1>Relatório de Evolução Craniana</h1><div>Emitido a ${P.formatDate(today, { month:'long' })}</div></div>
+      <div class="r-title"><h1>${pro ? 'Relatório Clínico de Evolução Craniana' : 'Relatório de Evolução Craniana'}</h1><div>Emitido a ${P.formatDate(today, { month:'long' })}</div>${rcp ? `<div class="rcp">Para: <b>${esc(rcp)}</b></div>` : ''}</div>
     </header>
 
     <section class="pt">
@@ -237,10 +249,11 @@ function render(d){
     </section>
 
     <section class="summary avoid">
-      <p class="big">Resumo para os pais</p>
+      <p class="big">${pro ? 'Resumo clínico' : 'Resumo para os pais'}</p>
       ${lines.map(l => `<p>${l}</p>`).join('')}
-      ${lastNote ? `<p style="margin-top:.5rem"><b>Recomendação (${P.formatDate(lastNote.measured_on)}):</b> ${esc(lastNote.notes_parents)}</p>` : ''}
+      ${lastNote ? `<p style="margin-top:.5rem;white-space:pre-line"><b>${pro ? 'Última recomendação dada aos pais' : 'Recomendação'} (${P.formatDate(lastNote.measured_on)}):</b> ${esc(lastNote.notes_parents)}</p>` : ''}
     </section>
+    ${pro && d.clinicalNotes ? `<section class="clin avoid"><p class="big">Notas clínicas</p><p style="white-space:pre-line">${esc(d.clinicalNotes)}</p></section>` : ''}
 
     <h2 class="sec">Situação atual · ${P.formatDate(last.measured_on)}</h2>
     <section class="gauges avoid">
@@ -283,24 +296,39 @@ function render(d){
       ${showCi ? `<div><h3>Índice cefálico</h3><div class="r-chart"><canvas id="rc-ci"></canvas></div></div>` : ''}
     </section>` : ''}
 
-    <h2 class="sec">Histórico de medições</h2>
-    <table class="hist">
-      <thead><tr><th>Data</th><th>Idade</th><th>CVAI</th><th>Gravidade</th><th>Evolução</th>${showCi?'<th>Índ. cefálico</th>':''}<th>Perím. cefálico</th><th>Notas</th></tr></thead>
+    <h2 class="sec">Histórico de medições${pro ? ' · detalhado' : ''}</h2>
+    ${pro ? `<table class="hist pro">
+      <thead><tr><th>Data</th>${showLocal?'<th>Local</th>':''}<th>Idade</th><th>Diag. D→E</th><th>Diag. E→D</th><th>CVA</th><th>CVAI</th><th>Comp.</th><th>Larg.</th><th>IC</th><th>PC</th><th>Notas</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
-        <td class="n">${P.formatDate(r.measured_on)}</td><td class="n">${esc(r.ageLabel)}</td>
+        <td class="n">${P.formatDate(r.measured_on)}</td>${showLocal?`<td style="font-size:.68rem">${esc(String(r.clinic_name||'').split(/\s[-–]\s/)[0])}</td>`:''}<td class="n">${esc(r.ageLabel)}</td>
+        <td class="n">${P.fmt(r.diag_rf_lo,1)}</td><td class="n">${P.fmt(r.diag_lf_ro,1)}</td><td class="n">${P.fmt(r.cva,1)}</td>
+        <td class="n"><b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,2)}%</b><div style="font-size:.62rem;opacity:.75">${r.cvaiClass.label}${r.flatSide ? ' · occ. ' + r.flatSide : ''}</div></td>
+        <td class="n">${P.fmt(r.length_mm,1)}</td><td class="n">${P.fmt(r.width_mm,1)}</td>
+        <td class="n">${r.ci!=null?`<b style="color:${r.ciClass.color}">${P.fmt(r.ci,1)}</b>`:'—'}</td>
+        <td class="n">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1):'—'}</td>
+        <td style="max-width:190px;white-space:pre-line;font-size:.7rem">${r.notes_internal ? `<div><b>Clínica:</b> ${esc(r.notes_internal)}</div>` : ''}${r.notes_parents ? `<div style="opacity:.8"><b>Aos pais:</b> ${esc(r.notes_parents)}</div>` : ''}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="units">Medidas em mm (perímetro cefálico em cm). Diagonais a ~30º da linha média; D→E = frontal direito → occipital esquerdo.</p>` : ''}
+    <table class="hist${pro ? ' hidden' : ''}">
+      <thead><tr><th>Data</th>${showLocal?'<th>Local</th>':''}<th>Idade</th><th>CVAI</th><th>Gravidade</th><th>Evolução</th>${showCi?'<th>Índ. cefálico</th>':''}<th>Perím. cefálico</th><th>Notas</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="n">${P.formatDate(r.measured_on)}</td>${showLocal?`<td style="font-size:.7rem">${esc(String(r.clinic_name||'').split(/\s[-–]\s/)[0])}</td>`:''}<td class="n">${esc(r.ageLabel)}</td>
         <td class="n"><b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span style="opacity:.6">(${P.fmt(r.cva,1)} mm)</span></td>
         <td><span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span></td>
         <td>${r.cvaiTrend.key!=='na'?`<span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:'<span style="opacity:.5">1.ª avaliação</span>'}</td>
         ${showCi?`<td class="n">${r.ci!=null?`<b style="color:${r.ciClass.color}">${P.fmt(r.ci,1)}</b> <span style="opacity:.7">${r.ciClass.short}</span>`:'—'}</td>`:''}
         <td class="n">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1)+' cm':'—'}</td>
-        <td style="max-width:200px">${esc(r.notes_parents||'')}</td></tr>`).join('')}</tbody>
+        <td style="max-width:200px;white-space:pre-line">${esc(r.notes_parents||'')}</td></tr>`).join('')}</tbody>
     </table>
     <div class="hist-cards">${rows.slice().reverse().map(r => `<div class="hc">
+        ${pro ? `<div style="font-size:.7rem;opacity:.75;margin-bottom:.2rem">D→E ${P.fmt(r.diag_rf_lo,1)} · E→D ${P.fmt(r.diag_lf_ro,1)} · CVA ${P.fmt(r.cva,1)} · C ${P.fmt(r.length_mm,1)} · L ${P.fmt(r.width_mm,1)}</div>` : ''}
         <div style="display:flex;justify-content:space-between;gap:.5rem"><b>${P.formatDate(r.measured_on)}</b><span style="opacity:.7">${esc(r.ageLabel)}</span></div>
         <div style="margin-top:.35rem">CVAI <b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span>
           ${r.cvaiTrend.key!=='na'?` <span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:''}</div>
         ${r.ci!=null?`<div>Índ. cefálico <b>${P.fmt(r.ci,1)}</b> (${r.ciClass.short})${r.head_circ_cm!=null?` · PC ${P.fmt(r.head_circ_cm,1)} cm`:''}</div>`:''}
-        ${r.notes_parents?`<div style="margin-top:.3rem;opacity:.85">${esc(r.notes_parents)}</div>`:''}
+        ${r.clinic_name?`<div style="opacity:.7;font-size:.72rem">${esc(String(r.clinic_name).split(/\s[-–]\s/)[0])}</div>`:''}
+        ${pro && r.notes_internal?`<div style="margin-top:.3rem;white-space:pre-line"><b>Clínica:</b> ${esc(r.notes_internal)}</div>`:''}
+        ${r.notes_parents?`<div style="margin-top:.3rem;opacity:.85;white-space:pre-line">${pro ? '<b>Aos pais:</b> ' : ''}${esc(r.notes_parents)}</div>`:''}
       </div>`).join('')}</div>
 
     <h2 class="sec">O que significam estes valores</h2>
@@ -312,7 +340,7 @@ function render(d){
     </section>
 
     <footer class="foot">
-      <span>Medições manuais com craniómetro, sempre pela mesma profissional (margem de erro de ~1–2 mm). Este relatório é informativo e não substitui a avaliação do pediatra.</span>
+      <span>${pro ? 'Documento clínico confidencial, partilhado com autorização dos pais / encarregados de educação. ' : ''}Medições manuais com craniómetro, sempre pela mesma profissional (margem de erro de ~1–2 mm).${pro ? '' : ' Este relatório é informativo e não substitui a avaliação do pediatra.'}</span>
       <span>${[prof.nome, prof.titulo, cedulaTxt, prof.contacto, prof.email].filter(Boolean).map(esc).join(' · ')}</span>
     </footer>
   </article>`;
@@ -324,7 +352,7 @@ function render(d){
   const [by, bm, bd] = String(p.birth_date).slice(0, 10).split('-');
   document.title = `${safeName || 'Paciente'}_${bd}${bm}${by}`;
   const tb = document.getElementById('toolbar'); tb.classList.remove('hidden');
-  document.getElementById('info').textContent = d.mode === 'admin' ? 'Pré-visualização (área reservada) — notas internas excluídas.' :
+  document.getElementById('info').textContent = d.mode === 'admin' ? (pro ? 'Pré-visualização — versão para profissionais (inclui notas clínicas).' : 'Pré-visualização (área reservada) — notas internas excluídas.') :
     (d.expires ? `Link válido até ${P.formatDate(String(d.expires).slice(0,10))}.` : '');
 
   if (rows.length > 1){

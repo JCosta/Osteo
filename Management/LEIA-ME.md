@@ -11,6 +11,7 @@ Management/
 │   ├── index.html             Gestão de vales (registo, agendamentos, configurações)
 │   └── generator.html         Gerador de vales
 ├── Plagiocefalias/            Evolução craniana (ver Plagiocefalias/LEIA-ME.md)
+├── Definicoes/               Perfil profissional (nome, título, n.º da cédula) usado nos relatórios
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
     └── functions/osteo-publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
@@ -50,6 +51,8 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 6. **Token do GitHub (só no servidor)**: cria em github.com/settings/tokens um token *fine-grained* apenas para o repositório `JCosta/Osteo`, com a permissão *Contents: Read and write*. Em *Edge Functions → Secrets*, adiciona `GITHUB_TOKEN` com esse valor.
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
+
+**Perfil profissional**: em Gestão → ⚙ Definições preenches o n.º da cédula profissional, que passa a aparecer nos relatórios. Num projeto que já tinha o esquema, corre antes `supabase/migracoes/2026-12-02-perfil-profissional.sql`.
 
 **Paciente de exemplo**: `supabase/exemplo-plagiocefalia.sql` cria um bebé fictício com 4 medições, para testes. Pode ser corrido várias vezes e apagado quando quiseres.
 

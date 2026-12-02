@@ -32,6 +32,7 @@
   /* Identidade: nome em Arapey, subtítulo em Montserrat (proporção 65:28) */
   .brand .n{ font-family:'Arapey',serif; font-size:2.1rem; color:#4E5B59; font-weight:400; line-height:1; letter-spacing:.005em; }
   .brand .s{ font-family:'Montserrat',sans-serif; font-size:.905rem; color:#4E5B59; font-weight:400; margin:.3rem 0 0 .2rem; line-height:1.1; }
+  .brand .ced{ font-family:'Montserrat',sans-serif; font-size:.66rem; color:#4E5B59; opacity:.8; margin:.25rem 0 0 .2rem; letter-spacing:.02em; }
   @media(max-width:560px){ .brand .n{ font-size:1.65rem; } .brand .s{ font-size:.71rem; } }
   .r-title{ text-align:right; }
   .r-title h1{ margin:0; font-size:1.25rem; }
@@ -148,12 +149,13 @@ async function load(){
   if (token){
     const data = await db.getReportByToken(token);
     if (!data) return fail('Este link expirou ou foi revogado. Por favor, peça um novo link à osteopata.');
-    return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at };
+    return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at, perfil: data.perfil };
   }
   if (pid){
     await db.requireAdmin();
     const p = await db.getPatient(pid);
-    return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin' };
+    const perfil = await db.getProfile().catch(() => null);
+    return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin', perfil };
   }
   return fail('Link incompleto.');
 }
@@ -178,6 +180,10 @@ const CI_SEGS = [
 
 function render(d){
   const p = d.patient, rows = P.series(p, d.measurements), today = todayISO();
+  // Perfil profissional: Supabase (Gestão → Definições) com reserva no config.js
+  const prof = { nome: CFG.CLINIC_NAME || '', titulo: CFG.CLINIC_SUBTITLE || '', contacto: CFG.CLINIC_CONTACT || '', email: '', cedula: '' };
+  Object.entries(d.perfil || {}).forEach(([k, v]) => { if (v != null && String(v).trim() !== '') prof[k] = String(v).trim(); });
+  const cedulaTxt = prof.cedula ? `Cédula Profissional n.º ${prof.cedula}` : '';
   if (!rows.length) return fail('Ainda não existem medições registadas.');
   const sum = P.summary(rows), last = rows[rows.length-1], first = rows[0];
   const metric = p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
@@ -218,8 +224,8 @@ function render(d){
   root.innerHTML = `
   <article class="sheet">
     <header class="r-head">
-      <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(CFG.CLINIC_NAME||'')}" width="76" height="76">
-        <div><div class="n">${esc(CFG.CLINIC_NAME||'')}</div><div class="s">${esc(CFG.CLINIC_SUBTITLE||'')}</div></div></div>
+      <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(prof.nome)}" width="76" height="76">
+        <div><div class="n">${esc(prof.nome)}</div><div class="s">${esc(prof.titulo)}</div>${cedulaTxt ? `<div class="ced">${esc(cedulaTxt)}</div>` : ''}</div></div>
       <div class="r-title"><h1>Relatório de Evolução Craniana</h1><div>Emitido a ${P.formatDate(today, { month:'long' })}</div></div>
     </header>
 
@@ -307,7 +313,7 @@ function render(d){
 
     <footer class="foot">
       <span>Medições manuais com craniómetro, sempre pela mesma profissional (margem de erro de ~1–2 mm). Este relatório é informativo e não substitui a avaliação do pediatra.</span>
-      <span>${esc(CFG.CLINIC_NAME||'')}${CFG.CLINIC_CONTACT?' · '+esc(CFG.CLINIC_CONTACT):''}</span>
+      <span>${[prof.nome, prof.titulo, cedulaTxt, prof.contacto, prof.email].filter(Boolean).map(esc).join(' · ')}</span>
     </footer>
   </article>`;
 

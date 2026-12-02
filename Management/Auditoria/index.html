@@ -97,15 +97,18 @@
 
   /* ---------- vocabulário ---------- */
   const MODULES = {
-    assimetrias: { label: 'Assimetrias Cranianas', tables: ['plg_patients','plg_measurements'] },
+    pacientes:   { label: 'Pacientes (ficha clínica)', tables: ['plg_patients','osteo_anamnesis','osteo_sessions','osteo_assessments','osteo_photos','osteo_consents'] },
+    assimetrias: { label: 'Assimetrias Cranianas', tables: ['plg_measurements'] },
     partilhas:   { label: 'Partilhas de relatórios', tables: ['plg_shares'] },
     vales:       { label: 'Vales', tables: ['osteo_vouchers'] },
     lembretes:   { label: 'Lembretes', tables: ['osteo_tasks','osteo_task_notes'] },
-    definicoes:  { label: 'Configuração e contactos', tables: ['osteo_config','osteo_contacts','osteo_admins'] },
+    definicoes:  { label: 'Configuração, contactos e modelos', tables: ['osteo_config','osteo_contacts','osteo_admins','osteo_templates'] },
   };
   const ENTITY = {
     plg_patients: 'o paciente', plg_measurements: 'a medição', plg_shares: 'a partilha do relatório',
     osteo_vouchers: 'o vale', osteo_tasks: 'o lembrete', osteo_task_notes: 'uma nota no lembrete',
+    osteo_anamnesis: 'a anamnese', osteo_sessions: 'a sessão', osteo_assessments: 'a avaliação', osteo_photos: 'uma foto',
+    osteo_consents: 'o consentimento', osteo_templates: 'o modelo de texto',
     osteo_contacts: 'o contacto', osteo_admins: 'uma administradora', osteo_config: 'a configuração',
   };
   const FIELDS = {
@@ -118,8 +121,14 @@
     body: 'Texto', specialty: 'Especialidade', institution: 'Instituição', email: 'Email', phone: 'Telefone',
     expires_at: 'Validade', revoked: 'Revogado', audience: 'Destinatário', recipient_name: 'Nome do destinatário',
     include_internal_notes: 'Inclui notas clínicas', consent_confirmed: 'Consentimento dos pais', value: 'Valor', data: 'Dados',
+    profile: 'Perfil', sex: 'Sexo', occupation: 'Profissão', referred_by: 'Encaminhado por', main_complaint: 'Motivo da consulta',
+    usual_clinic_name: 'Clínica habitual', next_review_date: 'Próxima revisão', alerts: 'Alertas clínicos', asymmetry_tracking: 'Acompanha assimetria',
+    session_date: 'Data da sessão', session_type: 'Tipo de sessão', subjective: 'Subjetivo', objective: 'Objetivo', treatment: 'Tratamento',
+    response: 'Resposta', plan: 'Plano', assessed_on: 'Data da avaliação', taken_on: 'Data da foto', view: 'Vista', path: 'Ficheiro',
+    size_bytes: 'Tamanho', consent_type: 'Consentimento', granted: 'Autorizado', granted_by: 'Dado por', relationship: 'Relação',
+    granted_on: 'Data', method: 'Forma de recolha', revoked_on: 'Revogado em', kind: 'Origem',
   };
-  const HIDE = new Set(['id','created_at','updated_at','patient_id','task_id','contact_id','created_by','user_id','view_count','last_viewed_at','key','clinic_id']);
+  const HIDE = new Set(['id','created_at','updated_at','patient_id','task_id','contact_id','created_by','user_id','view_count','last_viewed_at','key','clinic_id','usual_clinic_id','thumb_path']);
 
   let rows = [], patients = {}, offset = 0, done = false;
   const f = { period: '30', module: '', op: '', actor: '', q: '' };
@@ -150,6 +159,12 @@
       case 'osteo_vouchers': { const v = d.data || {}; return [v.voucherNumber, v.to ? 'para ' + v.to : ''].filter(Boolean).join(' ') || r.row_id; }
       case 'osteo_tasks': return d.title || '';
       case 'osteo_task_notes': return '';
+      case 'osteo_anamnesis': return patients[r.row_id] || pat || '';
+      case 'osteo_sessions': return [d.session_date ? 'de ' + fmtDate(d.session_date) : '', pat].filter(Boolean).join(' — ');
+      case 'osteo_assessments': return [d.assessed_on ? 'de ' + fmtDate(d.assessed_on) : '', pat].filter(Boolean).join(' — ');
+      case 'osteo_photos': return [d.taken_on ? 'de ' + fmtDate(d.taken_on) : '', pat].filter(Boolean).join(' — ');
+      case 'osteo_consents': return [({ dados_saude: 'dados de saúde', fotos: 'fotografias', partilha_profissionais: 'partilha com profissionais', relatorios_pais: 'relatórios', comunicacoes: 'comunicações' })[d.consent_type] || d.consent_type, pat].filter(Boolean).join(' — ');
+      case 'osteo_templates': return d.title || '';
       case 'osteo_contacts': return [d.name, d.specialty].filter(Boolean).join(' · ');
       case 'osteo_config': return r.row_id === 'perfil' ? '(perfil profissional)' : r.row_id === 'vouchers' ? '(vales: serviços, clínicas, terapeutas)' : r.row_id;
       default: return r.row_id || '';

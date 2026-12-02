@@ -17,6 +17,7 @@
 <script src="../shared/auth.js"></script>
 <script src="calc.js"></script>
 <script src="advice.js"></script>
+<script src="../shared/templates.js"></script>
 <script src="db.js"></script>
 </head>
 <body>
@@ -408,6 +409,7 @@ function measurementModal(m){
       </div>
     </form>`);
   const form = bg.querySelector('#mf');
+  if (window.MGMT_TPL) { MGMT_TPL.attach(form.querySelector('[name=notes_parents]'), 'pais'); MGMT_TPL.attach(form.querySelector('[name=notes_internal]'), 'sessao'); }
   const curBox = bg.querySelector('#mf-photo-cur');
   async function renderCurPhoto(){
     if (photoPath && !removeOld){
@@ -538,6 +540,7 @@ async function shareModal(p){
   bg.querySelector('#sh-close').onclick = closeModal;
   const $b = s => bg.querySelector(s);
 
+  if (window.MGMT_TPL) MGMT_TPL.attach($b('#sh-pnote'), 'profissional');
   function setAudience(a){
     audience = a;
     bg.querySelectorAll('.seg-b').forEach(b => b.classList.toggle('on', b.dataset.aud === a));

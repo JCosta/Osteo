@@ -16,6 +16,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
+<script src="../shared/templates.js"></script>
 <script src="calc.js"></script>
 <script src="db.js"></script>
 <style>
@@ -410,6 +411,7 @@ function render(d){
     paintLetter(d.proNote, recipName);
     if (d.mode === 'admin'){
       const ed = document.getElementById('note-edit'); ed.classList.remove('hidden');
+      if (window.MGMT_TPL) MGMT_TPL.attach(document.getElementById('ne-txt'), 'profissional');
       const sync = () => {
         const to = document.getElementById('ne-to').value.trim();
         document.getElementById('rcp-line').innerHTML = to ? `Para: <b>${esc(to)}</b>` : '';

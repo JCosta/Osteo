@@ -108,7 +108,7 @@ function tabResumo() {
 
   const missing = Object.keys(PX.CONSENTS).filter(k => ['dados_saude', 'fotos'].includes(k) && consentStatus(k).key !== 'ok');
   const anamFilled = Object.values(S.anam || {}).filter(v => v !== '' && v != null).length;
-  const lastAssess = S.assessments[0];
+  const lastAssess = S.assessments.slice().sort((a, b) => (b.assessed_on || '').localeCompare(a.assessed_on || ''))[0];
 
   $('#tab').innerHTML = `<div class="sec-grid">
     <div>

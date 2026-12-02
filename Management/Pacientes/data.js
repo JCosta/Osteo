@@ -60,6 +60,7 @@
       const ms = must(await sb().from('plg_measurements').select('photo_path').eq('patient_id', id));
       const paths = ph.flatMap(x => [x.path, x.thumb_path]).concat(ms.map(x => x.photo_path)).filter(Boolean);
       if (paths.length) await sb().storage.from(BUCKET).remove(paths);
+      await sb().from('osteo_tasks').delete().eq('patient_id', id).eq('kind', 'revisao').eq('status', 'aberta');
       must(await sb().from('plg_patients').delete().eq('id', id));
     },
 

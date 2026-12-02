@@ -7,6 +7,7 @@ Management/
 ├── index.html                 Painel + login
 ├── shared/config.js           URL e chave pública do Supabase, nome da clínica
 ├── shared/auth.js             Sessão comum (todas as páginas exigem login de administradora)
+├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas)
 ├── Vouchers/
 │   ├── index.html             Gestão de vales (registo, agendamentos, configurações)
 │   └── generator.html         Gerador de vales
@@ -51,6 +52,8 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 6. **Token do GitHub (só no servidor)**: cria em github.com/settings/tokens um token *fine-grained* apenas para o repositório `JCosta/Osteo`, com a permissão *Contents: Read and write*. Em *Edge Functions → Secrets*, adiciona `GITHUB_TOKEN` com esse valor.
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
+
+**Lembretes**: na página inicial, tarefas por tipo (fatura, relatório clínico, contactar, remarcar, outro), ligadas ou não a um paciente, com data planeada, prazo e notas de acompanhamento. Num projeto existente, corre `supabase/migracoes/2026-12-02-lembretes.sql`.
 
 **Perfil profissional**: em Gestão → ⚙ Definições preenches o n.º da cédula profissional, que passa a aparecer nos relatórios. Num projeto que já tinha o esquema, corre antes `supabase/migracoes/2026-12-02-perfil-profissional.sql`.
 

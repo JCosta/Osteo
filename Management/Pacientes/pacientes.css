@@ -86,9 +86,10 @@
 
 .usage-note{ font-size:.72rem; opacity:.65; margin-top:.4rem; }
 .empty-box{ text-align:center; padding:2rem 1rem; opacity:.7; font-size:.88rem; background:var(--paper); border-radius:14px; }
-.filters-row{ min-width:0; max-width:100%; }
-.filters-row select{ flex:1 1 150px; width:0; }
+.filters-row{ flex:1 1 auto; min-width:0; max-width:100%; }
+.filters-row select{ flex:0 1 auto; width:auto; min-width:0; max-width:240px; text-overflow:ellipsis; }
 @media(max-width:640px){
   .toolbar .search{ min-width:0; width:100%; }
   .filters-row{ width:100%; }
+  .filters-row select{ flex:1 1 100%; max-width:100%; }
 }

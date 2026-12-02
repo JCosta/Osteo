@@ -226,9 +226,15 @@ create table if not exists public.plg_measurements (
   notes_internal  text,   -- só para a osteopata
   notes_parents   text,   -- aparece no relatório dos pais
   photo_path      text,   -- foto de topo (bucket privado plg-photos)
+  clinic_id       text,   -- clínica onde foi feita a consulta (id da configuração dos vales)
+  clinic_name     text,   -- nome da clínica no momento da consulta
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
+-- projetos criados antes destas colunas existirem
+alter table public.plg_measurements add column if not exists clinic_id text;
+alter table public.plg_measurements add column if not exists clinic_name text;
+
 create index if not exists plg_measurements_patient_idx
   on public.plg_measurements (patient_id, measured_on);
 
@@ -310,7 +316,8 @@ begin
                  'diag_rf_lo', m.diag_rf_lo, 'diag_lf_ro', m.diag_lf_ro,
                  'length_mm', m.length_mm, 'width_mm', m.width_mm,
                  'head_circ_cm', m.head_circ_cm,
-                 'notes_parents', m.notes_parents)
+                 'notes_parents', m.notes_parents,
+                 'clinic_name', m.clinic_name)
                order by m.measured_on)
           from public.plg_measurements m where m.patient_id = p.id), '[]'::json),
     'expires_at', s.expires_at,

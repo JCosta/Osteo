@@ -220,6 +220,7 @@ function render(d){
     shape: { ci: x.ci, cvai: 1 } })) });
 
   const lastNote = rows.slice().reverse().find(r => r.notes_parents);
+  const showLocal = rows.some(r => r.clinic_name);
 
   root.innerHTML = `
   <article class="sheet">
@@ -239,7 +240,7 @@ function render(d){
     <section class="summary avoid">
       <p class="big">Resumo para os pais</p>
       ${lines.map(l => `<p>${l}</p>`).join('')}
-      ${lastNote ? `<p style="margin-top:.5rem"><b>Recomendação (${P.formatDate(lastNote.measured_on)}):</b> ${esc(lastNote.notes_parents)}</p>` : ''}
+      ${lastNote ? `<p style="margin-top:.5rem;white-space:pre-line"><b>Recomendação (${P.formatDate(lastNote.measured_on)}):</b> ${esc(lastNote.notes_parents)}</p>` : ''}
     </section>
 
     <h2 class="sec">Situação atual · ${P.formatDate(last.measured_on)}</h2>
@@ -285,22 +286,23 @@ function render(d){
 
     <h2 class="sec">Histórico de medições</h2>
     <table class="hist">
-      <thead><tr><th>Data</th><th>Idade</th><th>CVAI</th><th>Gravidade</th><th>Evolução</th>${showCi?'<th>Índ. cefálico</th>':''}<th>Perím. cefálico</th><th>Notas</th></tr></thead>
+      <thead><tr><th>Data</th>${showLocal?'<th>Local</th>':''}<th>Idade</th><th>CVAI</th><th>Gravidade</th><th>Evolução</th>${showCi?'<th>Índ. cefálico</th>':''}<th>Perím. cefálico</th><th>Notas</th></tr></thead>
       <tbody>${rows.map(r => `<tr>
-        <td class="n">${P.formatDate(r.measured_on)}</td><td class="n">${esc(r.ageLabel)}</td>
+        <td class="n">${P.formatDate(r.measured_on)}</td>${showLocal?`<td style="font-size:.7rem">${esc(String(r.clinic_name||'').split(/\s[-–]\s/)[0])}</td>`:''}<td class="n">${esc(r.ageLabel)}</td>
         <td class="n"><b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span style="opacity:.6">(${P.fmt(r.cva,1)} mm)</span></td>
         <td><span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span></td>
         <td>${r.cvaiTrend.key!=='na'?`<span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:'<span style="opacity:.5">1.ª avaliação</span>'}</td>
         ${showCi?`<td class="n">${r.ci!=null?`<b style="color:${r.ciClass.color}">${P.fmt(r.ci,1)}</b> <span style="opacity:.7">${r.ciClass.short}</span>`:'—'}</td>`:''}
         <td class="n">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1)+' cm':'—'}</td>
-        <td style="max-width:200px">${esc(r.notes_parents||'')}</td></tr>`).join('')}</tbody>
+        <td style="max-width:200px;white-space:pre-line">${esc(r.notes_parents||'')}</td></tr>`).join('')}</tbody>
     </table>
     <div class="hist-cards">${rows.slice().reverse().map(r => `<div class="hc">
         <div style="display:flex;justify-content:space-between;gap:.5rem"><b>${P.formatDate(r.measured_on)}</b><span style="opacity:.7">${esc(r.ageLabel)}</span></div>
         <div style="margin-top:.35rem">CVAI <b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span>
           ${r.cvaiTrend.key!=='na'?` <span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:''}</div>
         ${r.ci!=null?`<div>Índ. cefálico <b>${P.fmt(r.ci,1)}</b> (${r.ciClass.short})${r.head_circ_cm!=null?` · PC ${P.fmt(r.head_circ_cm,1)} cm`:''}</div>`:''}
-        ${r.notes_parents?`<div style="margin-top:.3rem;opacity:.85">${esc(r.notes_parents)}</div>`:''}
+        ${r.clinic_name?`<div style="opacity:.7;font-size:.72rem">${esc(String(r.clinic_name).split(/\s[-–]\s/)[0])}</div>`:''}
+        ${r.notes_parents?`<div style="margin-top:.3rem;opacity:.85;white-space:pre-line">${esc(r.notes_parents)}</div>`:''}
       </div>`).join('')}</div>
 
     <h2 class="sec">O que significam estes valores</h2>

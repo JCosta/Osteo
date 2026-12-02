@@ -16,6 +16,7 @@
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
 <script src="calc.js"></script>
+<script src="advice.js"></script>
 <script src="db.js"></script>
 </head>
 <body>
@@ -54,6 +55,7 @@
       <button class="tab" data-f="all">Todos</button>
     </div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;flex:1;justify-content:flex-end">
+      <select class="search" id="clinic-filter" style="min-width:0;max-width:240px" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
       <input class="search" id="search" type="search" placeholder="Procurar paciente…">
       <button class="btn apricot" id="btn-new-patient">+ Novo paciente</button>
     </div>
@@ -73,7 +75,8 @@ const db = window.PLG_DB, P = window.PLG, CFG = window.PLG_CONFIG || {};
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
-let patients = [], filter = 'active', current = null, charts = [];
+let patients = [], filter = 'active', current = null, charts = [], clinics = [], clinicFilter = '';
+const clinicShort = n => String(n || '').split(/\s[-–]\s/)[0];
 
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
 function show(id){ ['list-view','detail-view'].forEach(v => $('#'+v).classList.toggle('hidden', v!==id)); }
@@ -87,6 +90,7 @@ async function boot(){
   const s = await db.requireAdmin();
   $('#who').textContent = db.isDemo ? 'demonstração' : (s && s.user && s.user.email) || '';
   $('#top-actions').classList.remove('hidden');
+  clinics = await db.getClinics().catch(() => []);
   await loadPatients();
   route();
 }
@@ -120,7 +124,14 @@ function renderList(){
   $('#k-down').textContent = st.filter(s => s.trend && s.trend.key==='down').length;
 
   const q = $('#search').value.trim().toLowerCase();
-  const list = patients.filter(p => (filter==='all' || (filter==='archived') === !!p.archived) && (!q || p.name.toLowerCase().includes(q) || (p.guardian_name||'').toLowerCase().includes(q)));
+  const lastClinic = p => { const ms = (p.measurements || []).filter(m => m.clinic_id).sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on))); return ms.length ? ms[ms.length - 1] : null; };
+  // opções do filtro: clínicas onde há medições
+  const used = new Map(); patients.forEach(p => (p.measurements || []).forEach(m => { if (m.clinic_id) used.set(m.clinic_id, m.clinic_name || m.clinic_id); }));
+  const sel = $('#clinic-filter');
+  sel.innerHTML = '<option value="">Todas as clínicas</option>' + [...used].map(([id, n]) => `<option value="${esc(id)}" ${id === clinicFilter ? 'selected' : ''}>${esc(clinicShort(n))}</option>`).join('');
+  sel.classList.toggle('hidden', used.size < 2 && !clinicFilter);
+  const list = patients.filter(p => (filter==='all' || (filter==='archived') === !!p.archived) && (!q || p.name.toLowerCase().includes(q) || (p.guardian_name||'').toLowerCase().includes(q))
+    && (!clinicFilter || (p.measurements || []).some(m => m.clinic_id === clinicFilter)));
   const grid = $('#patient-grid');
   if (!list.length){ grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${patients.length ? 'Nenhum paciente corresponde ao filtro.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`; return; }
   grid.innerHTML = list.map(p => {
@@ -128,7 +139,7 @@ function renderList(){
     const today = todayISO();
     return `<div class="pcard" data-id="${esc(p.id)}" tabindex="0">
       <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:flex-start">
-        <div><div class="name">${esc(p.name)}</div><div class="meta">${P.formatAge(p.birth_date, today)} · ${esc(P.DIAGNOSIS[p.diagnosis]||'')}</div></div>
+        <div><div class="name">${esc(p.name)}</div><div class="meta">${P.formatAge(p.birth_date, today)} · ${esc(P.DIAGNOSIS[p.diagnosis]||'')}${lastClinic(p) ? ' · ' + esc(clinicShort(lastClinic(p).clinic_name)) : ''}</div></div>
         ${p.archived ? '<span class="badge" style="background:#eee">Alta</span>' : trendHtml(s.trend)}
       </div>
       <div class="vals">
@@ -144,6 +155,7 @@ $('#patient-grid').addEventListener('click', e => { const c = e.target.closest('
 $('#patient-grid').addEventListener('keydown', e => { if (e.key==='Enter'){ const c = e.target.closest('.pcard'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); } });
 $('#filter-tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filter-tabs .tab').forEach(t => t.classList.toggle('active', t===b)); renderList(); });
 $('#search').addEventListener('input', renderList);
+$('#clinic-filter').addEventListener('change', e => { clinicFilter = e.target.value; renderList(); });
 $('#btn-new-patient').addEventListener('click', () => patientModal());
 
 /* ---------------- DETALHE ---------------- */
@@ -224,10 +236,11 @@ function renderDetail(){
     <div class="panel">
       <div class="panel-head"><h3>Histórico de medições</h3><span style="font-size:.75rem;opacity:.7">Variação ≥ ${P.fmt(P.TREND_THRESHOLD,1)} pts = mudança real</span></div>
       <div class="table-wrap has-cards"><table class="data">
-        <thead><tr><th>Data</th><th>Idade</th><th>Diag. D→E</th><th>Diag. E→D</th><th>CVA</th><th>CVAI</th><th>Evolução</th><th>Comp.</th><th>Larg.</th><th>IC</th><th>PC</th><th>Foto</th><th>Notas</th><th></th></tr></thead>
+        <thead><tr><th>Data</th><th>Local</th><th>Idade</th><th>Diag. D→E</th><th>Diag. E→D</th><th>CVA</th><th>CVAI</th><th>Evolução</th><th>Comp.</th><th>Larg.</th><th>IC</th><th>PC</th><th>Foto</th><th>Notas</th><th></th></tr></thead>
         <tbody>${rows.slice().reverse().map(r => `
           <tr>
             <td class="num"><b>${P.formatDate(r.measured_on)}</b>${r.daysSincePrev!=null?`<div style="font-size:.68rem;opacity:.6">+${r.daysSincePrev} dias</div>`:''}</td>
+            <td style="font-size:.76rem;max-width:120px">${r.clinic_name ? esc(clinicShort(r.clinic_name)) : '<span style="opacity:.4">—</span>'}</td>
             <td class="num">${esc(r.ageLabel)}</td>
             <td class="num">${P.fmt(r.diag_rf_lo,1)}</td>
             <td class="num">${P.fmt(r.diag_lf_ro,1)}</td>
@@ -239,12 +252,12 @@ function renderDetail(){
             <td class="num"><b style="color:${r.ciClass?r.ciClass.color:''}">${P.fmt(r.ci,1)}</b>${r.ci!=null?`<div>${trendHtml(r.ciTrend)}</div>`:''}</td>
             <td class="num">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1)+' cm':'—'}</td>
             <td>${r.photo_path?`<img class="thumb" data-photo="${esc(r.photo_path)}" alt="Foto">`:'—'}</td>
-            <td class="note-cell">${r.notes_parents?`<div>👪 ${esc(r.notes_parents)}</div>`:''}${r.notes_internal?`<div style="opacity:.7">🔒 ${esc(r.notes_internal)}</div>`:''}</td>
+            <td class="note-cell">${r.notes_parents?`<div style="white-space:pre-line">👪 ${esc(r.notes_parents)}</div>`:''}${r.notes_internal?`<div style="opacity:.7">🔒 ${esc(r.notes_internal)}</div>`:''}</td>
             <td style="white-space:nowrap"><button class="icon-btn" data-edit-m="${esc(r.id)}" title="Editar">✏️</button><button class="icon-btn" data-del-m="${esc(r.id)}" title="Apagar">🗑️</button></td>
           </tr>`).join('')}</tbody></table></div>
       <div class="mcards">${rows.slice().reverse().map(r => `
         <div class="mcard">
-          <div class="row1"><div><b>${P.formatDate(r.measured_on)}</b> <span style="font-size:.75rem;opacity:.7">· ${esc(r.ageLabel)}</span></div>
+          <div class="row1"><div><b>${P.formatDate(r.measured_on)}</b> <span style="font-size:.75rem;opacity:.7">· ${esc(r.ageLabel)}${r.clinic_name ? ' · ' + esc(clinicShort(r.clinic_name)) : ''}</span></div>
             <div><button class="icon-btn" data-edit-m="${esc(r.id)}">✏️</button><button class="icon-btn" data-del-m="${esc(r.id)}">🗑️</button></div></div>
           <div style="margin-top:.4rem;display:flex;gap:.4rem;flex-wrap:wrap">${badge(r.cvaiClass)} ${trendHtml(r.cvaiTrend)}</div>
           <div class="grid">
@@ -256,7 +269,7 @@ function renderDetail(){
             <div><span>PC</span><b>${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1):'—'}</b></div>
           </div>
           ${r.photo_path?`<img class="thumb" style="margin-top:.6rem;width:72px;height:72px" data-photo="${esc(r.photo_path)}" alt="Foto">`:''}
-          ${r.notes_parents?`<div style="font-size:.76rem;margin-top:.5rem">👪 ${esc(r.notes_parents)}</div>`:''}
+          ${r.notes_parents?`<div style="font-size:.76rem;margin-top:.5rem;white-space:pre-line">👪 ${esc(r.notes_parents)}</div>`:''}
           ${r.notes_internal?`<div style="font-size:.76rem;margin-top:.3rem;opacity:.7">🔒 ${esc(r.notes_internal)}</div>`:''}
         </div>`).join('')}</div>
     </div>` : ''}
@@ -343,6 +356,18 @@ function patientModal(p){
   };
 }
 
+function clinicSelect(selected){
+  const act = clinics.filter(c => c.active !== false), inact = clinics.filter(c => c.active === false);
+  const opt = c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`;
+  const known = clinics.some(c => c.id === selected);
+  return `<select name="clinic_id">
+    <option value="">— Sem clínica indicada —</option>
+    ${act.map(opt).join('')}
+    ${inact.length ? `<optgroup label="Inativas">${inact.map(opt).join('')}</optgroup>` : ''}
+    ${selected && !known ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>` : ''}
+  </select>`;
+}
+
 function measurementModal(m){
   const isNew = !m; m = m || { measured_on: todayISO() };
   const prev = P.series(current, current.measurements).filter(r => !m.id || r.id !== m.id && r.measured_on <= m.measured_on).pop();
@@ -354,6 +379,7 @@ function measurementModal(m){
       <div class="form-grid">
         <label class="f">Data da consulta *<input name="measured_on" type="date" required max="${todayISO()}" min="${esc(current.birth_date)}" value="${esc(m.measured_on)}"></label>
         <label class="f">Perímetro cefálico <small>(cm)</small><input name="head_circ_cm" type="number" step="0.1" min="20" max="70" inputmode="decimal" value="${m.head_circ_cm ?? ''}"></label>
+        <label class="f full">Clínica / local da consulta${clinicSelect(m.clinic_id ?? (isNew && prev ? prev.clinic_id : null))}</label>
       </div>
       <fieldset style="margin-top:.9rem"><legend>Diagonais (plagiocefalia)</legend><div class="form-grid">
         <label class="f">Frontal dto → occipital esq *<input name="diag_rf_lo" type="number" step="0.1" min="50" max="300" required inputmode="decimal" value="${m.diag_rf_lo ?? ''}"></label>
@@ -365,6 +391,7 @@ function measurementModal(m){
       </div></fieldset>
       <div class="live" id="live"></div>
       <div id="live-msg" style="font-size:.78rem;margin-top:.5rem;text-align:center"></div>
+      <div class="advice" id="advice"></div>
       <div class="form-grid" style="margin-top:1rem">
         <label class="f full">Nota para os pais <small>(aparece no relatório)</small><textarea name="notes_parents" placeholder="ex.: Manter tummy time e alternar o lado ao deitar.">${esc(m.notes_parents)}</textarea></label>
         <label class="f full">Nota interna <small>(só tu vês)</small><textarea name="notes_internal">${esc(m.notes_internal)}</textarea></label>
@@ -404,8 +431,44 @@ function measurementModal(m){
     }
     if (c.flatSide) msg += `${msg?' · ':''}Achatamento sugerido: occipital <b>${c.flatSide}</b>`;
     bg.querySelector('#live-msg').innerHTML = msg;
+    renderAdvice(d, c);
   }
-  form.addEventListener('input', live); live();
+
+  // ---- Sugestões para casa (rascunho editável) ----
+  const adviceChoice = {};   // escolhas manuais da terapeuta (id -> true/false)
+  function renderAdvice(d, c){
+    const box = bg.querySelector('#advice');
+    if (c.cvai == null && c.ci == null){ box.innerHTML = ''; return; }
+    const age = d.measured_on ? P.ageMonths(current.birth_date, d.measured_on) : null;
+    const trendKey = prev && c.cvai != null && prev.cvai != null ? P.trendOf(c.cvai - prev.cvai).key : 'na';
+    const sug = PLG_ADVICE.suggest({ cvai: c.cvai, ci: c.ci, ageMonths: age, flatSide: c.flatSide, trendKey });
+    const isOn = it => (it.id in adviceChoice ? adviceChoice[it.id] : it.on);
+    box.innerHTML = `
+      <details ${box.dataset.open === '0' ? '' : 'open'}>
+        <summary>💡 Sugestões para casa <small>(com base nos valores desta medição)</small></summary>
+        <div class="adv-list">${sug.home.map(it => `
+          <label class="adv-item"><input type="checkbox" data-adv="${it.id}" ${isOn(it) ? 'checked' : ''}><span>${esc(it.text)}</span></label>`).join('')}</div>
+        <div class="adv-actions"><button type="button" class="btn sm" id="adv-insert">Inserir selecionadas na nota para os pais</button></div>
+        ${sug.clinical.length ? `<div class="adv-clin"><div class="adv-h">🔒 Notas clínicas (só para ti)</div>
+          ${sug.clinical.map(t => `<div class="adv-tip ${t.level}">${esc(t.text)}</div>`).join('')}</div>` : ''}
+        <div class="adv-src">${esc(PLG_ADVICE.SOURCES)}</div>
+      </details>`;
+    box.querySelector('details').addEventListener('toggle', e => { box.dataset.open = e.target.open ? '1' : '0'; });
+    box.querySelectorAll('[data-adv]').forEach(cb => cb.addEventListener('change', () => { adviceChoice[cb.dataset.adv] = cb.checked; }));
+    box.querySelector('#adv-insert').onclick = () => {
+      const chosen = sug.home.filter(isOn).map(it => '• ' + it.text);
+      if (!chosen.length) return;
+      const ta = form.querySelector('[name=notes_parents]');
+      const block = 'Em casa:\n' + chosen.join('\n');
+      ta.value = ta.value.trim() ? ta.value.trim() + '\n\n' + block : block;
+      ta.focus(); ta.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      toast('Sugestões inseridas — edita à tua maneira');
+    };
+  }
+  const fromAdvice = e => e.target && e.target.dataset && e.target.dataset.adv;
+  form.addEventListener('input', e => { if (!fromAdvice(e)) live(); });
+  form.addEventListener('change', e => { if (!fromAdvice(e) && e.target.tagName === 'SELECT') live(); });
+  live();
   bg.querySelector('#mf-cancel').onclick = closeModal;
   form.onsubmit = async e => {
     e.preventDefault();
@@ -416,6 +479,8 @@ function measurementModal(m){
       let path = photoPath;
       if (newFile){ path = await db.uploadPhoto(newFile, current.id); if (photoPath) await db.removePhoto(photoPath); }
       else if (removeOld){ await db.removePhoto(photoPath); path = null; }
+      const cl = clinics.find(c => c.id === data.clinic_id);
+      data.clinic_name = data.clinic_id ? (cl ? cl.name : (m.clinic_name || data.clinic_id)) : '';
       await db.saveMeasurement(Object.assign({}, data, { id: m.id, patient_id: current.id, photo_path: path }));
       closeModal(); toast('Medição guardada'); await refreshCurrent();
     } catch(err){ bg.querySelector('#mf-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Guardar medição'; }

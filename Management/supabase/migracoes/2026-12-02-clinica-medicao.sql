@@ -1,0 +1,57 @@
+-- =====================================================================
+--  Migração 2026-12-02 — Clínica em cada medição
+--  Correr UMA vez no SQL Editor. Pode ser corrido de novo sem problema.
+-- =====================================================================
+
+alter table public.plg_measurements add column if not exists clinic_id text;
+alter table public.plg_measurements add column if not exists clinic_name text;
+
+-- O relatório partilhado com os pais passa a indicar o local de cada consulta
+create or replace function public.plg_get_report(p_token text)
+returns json
+language plpgsql volatile security definer
+set search_path = public
+as $$
+declare
+  s public.plg_shares;
+  result json;
+begin
+  if p_token is null or length(p_token) < 32 then
+    return null;
+  end if;
+
+  select * into s from public.plg_shares
+   where token = p_token
+     and not revoked
+     and (expires_at is null or expires_at > now());
+  if not found then
+    return null;
+  end if;
+
+  update public.plg_shares
+     set view_count = view_count + 1, last_viewed_at = now()
+   where token = p_token;
+
+  select json_build_object(
+    'patient', json_build_object(
+        'name', p.name, 'birth_date', p.birth_date, 'diagnosis', p.diagnosis),
+    'measurements', coalesce((
+        select json_agg(json_build_object(
+                 'measured_on', m.measured_on,
+                 'diag_rf_lo', m.diag_rf_lo, 'diag_lf_ro', m.diag_lf_ro,
+                 'length_mm', m.length_mm, 'width_mm', m.width_mm,
+                 'head_circ_cm', m.head_circ_cm,
+                 'notes_parents', m.notes_parents,
+                 'clinic_name', m.clinic_name)
+               order by m.measured_on)
+          from public.plg_measurements m where m.patient_id = p.id), '[]'::json),
+    'expires_at', s.expires_at,
+    'perfil', (select c.value from public.osteo_config c where c.key = 'perfil')
+  ) into result
+  from public.plg_patients p where p.id = s.patient_id;
+
+  return result;
+end; $$;
+
+revoke all on function public.plg_get_report(text) from public;
+grant execute on function public.plg_get_report(text) to anon, authenticated;

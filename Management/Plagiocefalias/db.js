@@ -80,7 +80,8 @@
         const row = { patient_id: patientId, expires_at };
         if (opts.audience === 'profissional') Object.assign(row, {
           audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
-          include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed });
+          include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed,
+          professional_note: opts.professional_note || null });
         return must(await sb.from('plg_shares').insert(row).select().single());
       },
       async listContacts() {
@@ -178,7 +179,7 @@
         const s = Object.assign({ token: 'demo' + uid().replace(/-/g, ''), patient_id: pid, revoked: false, view_count: 0, audience: 'pais',
           expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null, created_at: new Date().toISOString() },
           opts.audience === 'profissional' ? { audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
-            include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed } : {});
+            include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed, professional_note: opts.professional_note || null } : {});
         state.shares.unshift(s); return clone(s);
       },
       async listContacts() { return [{ id: 'demo-c1', name: 'Dra. Ana Exemplo', specialty: 'Pediatria', institution: 'Hospital Fictício', email: 'pediatra@exemplo.pt', phone: '912000111' }]; },

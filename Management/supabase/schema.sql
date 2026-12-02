@@ -270,6 +270,7 @@ alter table public.plg_shares add column if not exists recipient_name text;
 alter table public.plg_shares add column if not exists include_internal_notes boolean not null default false;
 alter table public.plg_shares add column if not exists consent_confirmed boolean not null default false;
 alter table public.plg_shares add column if not exists created_by uuid default auth.uid();
+alter table public.plg_shares add column if not exists professional_note text;  -- notas/indicações para o profissional
 alter table public.plg_shares drop constraint if exists plg_shares_audience_chk;
 alter table public.plg_shares add constraint plg_shares_audience_chk check (audience in ('pais','profissional'));
 -- partilhar com um profissional exige confirmação do consentimento dos pais (RGPD)
@@ -361,7 +362,8 @@ begin
     'audience', s.audience,
     'recipient', case when s.audience = 'profissional' then json_build_object(
         'name', coalesce(ct.name, s.recipient_name), 'specialty', ct.specialty, 'institution', ct.institution) end,
-    'clinical_notes', case when s.include_internal_notes then p.notes end
+    'clinical_notes', case when s.include_internal_notes then p.notes end,
+    'professional_note', case when s.audience = 'profissional' then s.professional_note end
   ) into result
   from public.plg_patients p
   left join public.osteo_contacts ct on ct.id = s.contact_id

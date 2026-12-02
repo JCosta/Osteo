@@ -357,13 +357,14 @@ function patientModal(p){
 }
 
 function clinicSelect(selected){
-  const act = clinics.filter(c => c.active !== false), inact = clinics.filter(c => c.active === false);
+  // Todas as clínicas configuradas servem para as consultas — o estado "ativa"
+  // na configuração dos vales só decide se se podem emitir vales para elas.
+  const all = clinics.slice().sort((a, b) => a.name.localeCompare(b.name, 'pt'));
   const opt = c => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`;
   const known = clinics.some(c => c.id === selected);
   return `<select name="clinic_id">
     <option value="">— Sem clínica indicada —</option>
-    ${act.map(opt).join('')}
-    ${inact.length ? `<optgroup label="Inativas">${inact.map(opt).join('')}</optgroup>` : ''}
+    ${all.map(opt).join('')}
     ${selected && !known ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>` : ''}
   </select>`;
 }
@@ -517,6 +518,8 @@ async function shareModal(p){
         <label class="f full hidden" id="sh-other-wrap">Nome do profissional<input id="sh-other" placeholder="ex.: Dr. João Pediatra" maxlength="200"></label>
       </div>
       ${contacts.length ? '' : '<p class="hint" style="margin:.4rem 0 0">Ainda não tens contactos guardados — podes acrescentá-los em <a href="../Definicoes/#contactos">Definições</a>.</p>'}
+      <label class="f full" style="margin-top:.7rem">Notas / indicações para o profissional <small>(opcional — aparecem no relatório como nota assinada por ti)</small>
+        <textarea id="sh-pnote" maxlength="4000" placeholder="ex.: Bebé com preferência rotacional à direita desde o nascimento; melhoria do CVAI após reposicionamento. Agradeço avaliação da mobilidade cervical."></textarea></label>
       <label class="chk"><input type="checkbox" id="sh-notes" checked> Incluir as minhas notas clínicas (notas internas das consultas e notas gerais do paciente)</label>
       <label class="chk consent"><input type="checkbox" id="sh-consent"> Confirmo que os pais / encarregados de educação autorizaram a partilha destes dados de saúde com este profissional.</label>
     </div>
@@ -572,7 +575,7 @@ async function shareModal(p){
       const rname = c ? c.name : (share.recipient_name || '');
       const prof = (window.PLG_CONFIG && window.PLG_CONFIG.CLINIC_NAME) || '';
       const subj = `Relatório clínico de evolução craniana — ${p.name}`;
-      const body = `${rname ? 'Caro(a) ' + rname + ',' : 'Olá,'}\n\nPartilho o relatório clínico de evolução craniana de ${p.name} (nasc. ${P.formatDate(p.birth_date)}), com o histórico completo de medições${share.include_internal_notes ? ' e as minhas notas clínicas' : ''}:\n${url}\n\nO link é privado e ${share.expires_at ? 'válido até ' + P.formatDate(share.expires_at.slice(0,10)) : 'não expira'}. A partilha foi autorizada pelos pais.\n\nCom os melhores cumprimentos,\n${prof}`;
+      const body = `${rname ? 'Caro(a) ' + rname + ',' : 'Olá,'}\n\n${share.professional_note ? share.professional_note.trim() + '\n\n' : ''}Partilho o relatório clínico de evolução craniana de ${p.name} (nasc. ${P.formatDate(p.birth_date)}), com o histórico completo de medições${share.include_internal_notes ? ' e as minhas notas clínicas' : ''}:\n${url}\n\nO link é privado e ${share.expires_at ? 'válido até ' + P.formatDate(share.expires_at.slice(0,10)) : 'não expira'}. A partilha foi autorizada pelos pais.\n\nCom os melhores cumprimentos,\n${prof}`;
       const num = c ? waNumber(c.phone) : '';
       actions = `${c && c.email ? `<a class="btn sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">✉️ Enviar por email</a>` : `<a class="btn sm" href="mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">✉️ Enviar por email</a>`}
         <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(body)}">WhatsApp${num?'':' (escolher contacto)'}</a>`;
@@ -590,7 +593,7 @@ async function shareModal(p){
       $b('#sh-list').innerHTML = list.length ? '<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7">Links existentes</div>' + list.map(s => {
         const expired = s.expires_at && new Date(s.expires_at).getTime() < now, off = s.revoked || expired;
         const pro = s.audience === 'profissional', c = contacts.find(x => x.id === s.contact_id);
-        const who = pro ? `🩺 ${esc(c ? c.name : (s.recipient_name || 'Profissional'))}${s.include_internal_notes ? ' · com notas clínicas' : ''}` : '👪 Pais';
+        const who = pro ? `🩺 ${esc(c ? c.name : (s.recipient_name || 'Profissional'))}${s.include_internal_notes ? ' · com notas clínicas' : ''}${s.professional_note ? ' · com nota' : ''}` : '👪 Pais';
         return `<div class="share-item ${off?'off':''}">
           <div><b style="font-weight:600">${who}</b><div>Criado ${P.formatDate(s.created_at.slice(0,10))} · ${s.revoked ? 'revogado' : expired ? 'expirado' : s.expires_at ? 'válido até '+P.formatDate(s.expires_at.slice(0,10)) : 'sem validade'}</div>
             <div style="opacity:.7">${s.view_count||0} visualizações${s.last_viewed_at?' · última '+P.formatDate(s.last_viewed_at.slice(0,10)):''}</div></div>
@@ -612,7 +615,8 @@ async function shareModal(p){
         if (!r.name){ $b('#sh-err').textContent = 'Indica o profissional.'; return; }
         if (!$b('#sh-consent').checked){ $b('#sh-err').textContent = 'É preciso confirmar o consentimento dos pais.'; return; }
         opts = { audience, contact_id: r.contact ? r.contact.id : null, recipient_name: r.name,
-                 include_internal_notes: $b('#sh-notes').checked, consent_confirmed: true };
+                 include_internal_notes: $b('#sh-notes').checked, consent_confirmed: true,
+                 professional_note: $b('#sh-pnote').value.trim() || null };
       }
       const s = await db.createShare(p.id, Number($b('#sh-days').value), opts);
       showResult(s); loadList();

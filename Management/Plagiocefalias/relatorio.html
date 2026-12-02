@@ -25,7 +25,7 @@
   .sheet{ background:#fff; max-width:210mm; margin:0 auto; padding:16mm 15mm 14mm; box-shadow:0 20px 50px -25px rgba(51,69,47,.45); border-radius:6px; }
   @media(max-width:640px){ body{ padding:.6rem .4rem 2rem; } .sheet{ padding:1.3rem 1rem; border-radius:12px; } }
 
-  .r-head{ display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; border-bottom:2px solid var(--sage); padding-bottom:.8rem; flex-wrap:wrap; }
+  .r-head{ display:grid; grid-template-columns:auto 1fr; align-items:center; gap:.8rem 1.6rem; border-bottom:2px solid var(--sage); padding-bottom:.9rem; }
   .brand{ display:flex; align-items:center; gap:.9rem; }
   .brand .logo{ width:76px; height:76px; flex:none; display:block; }
   @media(max-width:560px){ .brand .logo{ width:60px; height:60px; } }
@@ -34,10 +34,15 @@
   .brand .s{ font-family:'Montserrat',sans-serif; font-size:.905rem; color:#4E5B59; font-weight:400; margin:.3rem 0 0 .2rem; line-height:1.1; }
   .brand .ced{ font-family:'Montserrat',sans-serif; font-size:.66rem; color:#4E5B59; opacity:.8; margin:.25rem 0 0 .2rem; letter-spacing:.02em; }
   @media(max-width:560px){ .brand .n{ font-size:1.65rem; } .brand .s{ font-size:.71rem; } }
-  .r-title{ text-align:right; }
-  .r-title h1{ margin:0; font-size:1.25rem; }
-  .r-title div{ font-size:.75rem; opacity:.7; }
-  @media(max-width:560px){ .r-title{ text-align:left; } }
+  .r-title{ text-align:right; justify-self:end; border-left:1px solid rgba(92,122,94,.3); padding-left:1.4rem; }
+  .r-title .kicker{ font-family:'Montserrat',sans-serif; font-size:.62rem; letter-spacing:.16em; text-transform:uppercase; color:var(--sage); }
+  .r-title h1{ margin:.15rem 0 .25rem; font-size:1.45rem; line-height:1.1; color:#4E5B59; }
+  .r-title .meta{ font-family:'Montserrat',sans-serif; font-size:.7rem; color:#4E5B59; opacity:.8; line-height:1.45; }
+  .r-title .meta b{ font-weight:500; opacity:1; }
+  @media(max-width:640px){
+    .r-head{ grid-template-columns:1fr; }
+    .r-title{ text-align:left; justify-self:stretch; border-left:none; padding-left:0; border-top:1px dashed rgba(92,122,94,.3); padding-top:.6rem; }
+  }
 
   .pt{ display:grid; grid-template-columns:repeat(4,1fr); gap:.6rem 1rem; margin:1rem 0 1.1rem; font-size:.82rem; }
   .pt span{ display:block; font-size:.62rem; text-transform:uppercase; letter-spacing:.09em; opacity:.6; }
@@ -83,7 +88,23 @@
   .gloss{ display:grid; grid-template-columns:1fr 1fr; gap:.5rem 1.2rem; font-size:.74rem; }
   .gloss p{ margin:0; }
   @media(max-width:640px){ .gloss{ grid-template-columns:1fr; } }
-  .foot{ margin-top:1.2rem; padding-top:.6rem; border-top:1px solid rgba(185,205,203,.8); font-size:.66rem; opacity:.7; display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+  .foot{ margin-top:1.4rem; padding-top:.75rem; border-top:1px solid rgba(92,122,94,.35); }
+  .foot .disc{ font-size:.64rem; line-height:1.5; color:#4E5B59; opacity:.75; margin:0 0 .55rem; }
+  .foot .sig-row{ display:flex; justify-content:space-between; align-items:baseline; gap:.4rem 1rem; flex-wrap:wrap; color:#4E5B59; }
+  .foot .who{ font-family:'Montserrat',sans-serif; font-size:.66rem; }
+  .foot .who b{ font-family:'Arapey',serif; font-weight:400; font-size:.9rem; margin-right:.35rem; }
+  .foot .ct{ font-family:'Montserrat',sans-serif; font-size:.64rem; opacity:.8; }
+  .letter{ margin:0 0 1rem; padding:1rem 1.2rem 1.1rem; border:1px solid rgba(92,122,94,.35); border-radius:10px; background:#FCFBF7; }
+  .letter .lt-h{ font-family:'Montserrat',sans-serif; font-size:.62rem; letter-spacing:.14em; text-transform:uppercase; color:var(--sage); margin-bottom:.45rem; }
+  .letter .lt-b{ font-size:.88rem; line-height:1.55; white-space:pre-line; color:#33452F; }
+  .letter .lt-sign{ margin-top:.8rem; text-align:right; color:#4E5B59; }
+  .letter .lt-sign .nm{ font-family:'Arapey',serif; font-size:1.05rem; }
+  .letter .lt-sign .tt{ font-family:'Montserrat',sans-serif; font-size:.64rem; opacity:.85; }
+  .note-edit{ max-width:210mm; margin:0 auto 1rem; background:var(--paper); border-radius:12px; padding:.8rem 1rem; box-shadow:var(--shadow); }
+  .note-edit label{ display:block; font-size:.75rem; font-weight:500; margin-bottom:.35rem; }
+  .note-edit textarea, .note-edit input{ width:100%; border:1px solid var(--sky); border-radius:10px; background:var(--cream); padding:.55rem .7rem; font-family:inherit; font-size:.88rem; color:var(--sage-dk); }
+  .note-edit textarea{ min-height:84px; resize:vertical; } .note-edit .row{ display:grid; grid-template-columns:1fr; gap:.5rem; }
+  .note-edit small{ display:block; font-size:.68rem; opacity:.65; margin-top:.3rem; }
 
   .rcp{ font-size:.72rem; margin-top:.2rem; }
   .clin{ background:#F3F6FA; border-left:4px solid #5C7FA6; border-radius:8px; padding:.8rem 1.1rem; font-size:.84rem; margin-top:.8rem; }
@@ -125,6 +146,8 @@
     .summary, .gauge .bar .seg, .brand .logo, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
     table.hist:not(.hidden){ display:table !important; } .hist-cards{ display:none !important; }
+    .r-head{ grid-template-columns:auto 1fr !important; } .r-title{ text-align:right !important; justify-self:end !important; border-left:1px solid rgba(92,122,94,.3) !important; padding-left:1.4rem !important; border-top:none !important; padding-top:0 !important; }
+    .letter{ break-inside:avoid; }
     .pt{ grid-template-columns:repeat(4,1fr) !important; } .gauges, .r-charts, .gloss{ grid-template-columns:1fr 1fr !important; }
   }
 </style>
@@ -134,6 +157,14 @@
   <span class="info" id="info"></span>
   <div style="display:flex;gap:.5rem">
     <button class="btn" onclick="window.print()">⬇︎ Guardar PDF / Imprimir</button>
+  </div>
+</div>
+<div class="note-edit no-print hidden" id="note-edit">
+  <div class="row">
+    <div><label for="ne-to">Para (opcional)</label><input id="ne-to" placeholder="ex.: Dra. Ana Silva · Pediatria" maxlength="200"></div>
+    <div><label for="ne-txt">Notas / indicações clínicas para o profissional</label>
+      <textarea id="ne-txt" placeholder="ex.: Bebé com preferência rotacional à direita desde o nascimento. Recomendo avaliação da mobilidade cervical…" maxlength="4000"></textarea>
+      <small>Aparece no relatório como nota assinada por ti. Escreve aqui antes de guardar o PDF — não fica gravado.</small></div>
   </div>
 </div>
 <div id="root"><div class="msg">A carregar relatório…</div></div>
@@ -156,7 +187,8 @@ async function load(){
     const data = await db.getReportByToken(token);
     if (!data) return fail('Este link expirou ou foi revogado. Por favor, peça um novo link à osteopata.');
     return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at, perfil: data.perfil,
-             audience: data.audience || 'pais', recipient: data.recipient || null, clinicalNotes: data.clinical_notes || null };
+             audience: data.audience || 'pais', recipient: data.recipient || null, clinicalNotes: data.clinical_notes || null,
+             proNote: data.professional_note || null };
   }
   if (pid){
     await db.requireAdmin();
@@ -238,7 +270,12 @@ function render(d){
     <header class="r-head">
       <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(prof.nome)}" width="76" height="76">
         <div><div class="n">${esc(prof.nome)}</div><div class="s">${esc(prof.titulo)}</div>${cedulaTxt ? `<div class="ced">${esc(cedulaTxt)}</div>` : ''}</div></div>
-      <div class="r-title"><h1>${pro ? 'Relatório Clínico de Evolução Craniana' : 'Relatório de Evolução Craniana'}</h1><div>Emitido a ${P.formatDate(today, { month:'long' })}</div>${rcp ? `<div class="rcp">Para: <b>${esc(rcp)}</b></div>` : ''}</div>
+      <div class="r-title">
+        <div class="kicker">${pro ? 'Relatório clínico' : 'Relatório para os pais'}</div>
+        <h1>Evolução Craniana</h1>
+        <div class="meta">Emitido a ${P.formatDate(today, { month:'long' })}</div>
+        <div class="meta" id="rcp-line">${rcp ? `Para: <b>${esc(rcp)}</b>` : ''}</div>
+      </div>
     </header>
 
     <section class="pt">
@@ -247,6 +284,8 @@ function render(d){
       <div><span>Idade atual</span><b>${P.formatAge(p.birth_date, today)}</b></div>
       <div><span>Acompanhamento</span><b>${rows.length} ${rows.length===1?'consulta':'consultas'}</b>${rows.length>1?` <span style="display:inline;text-transform:none;letter-spacing:0">(${P.daysBetween(first.measured_on,last.measured_on)} dias)</span>`:''}</div>
     </section>
+
+    ${pro ? `<section class="letter" id="letter"></section>` : ''}
 
     <section class="summary avoid">
       <p class="big">${pro ? 'Resumo clínico' : 'Resumo para os pais'}</p>
@@ -340,8 +379,13 @@ function render(d){
     </section>
 
     <footer class="foot">
-      <span>${pro ? 'Documento clínico confidencial, partilhado com autorização dos pais / encarregados de educação. ' : ''}Medições manuais com craniómetro, sempre pela mesma profissional (margem de erro de ~1–2 mm).${pro ? '' : ' Este relatório é informativo e não substitui a avaliação do pediatra.'}</span>
-      <span>${[prof.nome, prof.titulo, cedulaTxt, prof.contacto, prof.email].filter(Boolean).map(esc).join(' · ')}</span>
+      <p class="disc">${pro
+        ? 'Documento clínico confidencial, partilhado com autorização dos pais / encarregados de educação. As medições são feitas manualmente com craniómetro, sempre pela mesma profissional (margem de erro de 1 a 2 mm).'
+        : 'Este relatório resume as medições feitas em consulta e não substitui a avaliação do médico pediatra. As medições são feitas manualmente com craniómetro, sempre pela mesma profissional (margem de erro de 1 a 2 mm).'}</p>
+      <div class="sig-row">
+        <span class="who"><b>${esc(prof.nome)}</b>${[prof.titulo, cedulaTxt].filter(Boolean).map(esc).join(' · ')}</span>
+        ${[prof.contacto, prof.email].filter(Boolean).length ? `<span class="ct">${[prof.contacto, prof.email].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
+      </div>
     </footer>
   </article>`;
 
@@ -351,6 +395,29 @@ function render(d){
     .map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
   const [by, bm, bd] = String(p.birth_date).slice(0, 10).split('-');
   document.title = `${safeName || 'Paciente'}_${bd}${bm}${by}`;
+
+  // Nota / indicações para o profissional (carta assinada)
+  function paintLetter(note, toTxt){
+    const el = document.getElementById('letter'); if (!el) return;
+    if (!note || !note.trim()){ el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<div class="lt-h">${toTxt ? 'Nota clínica para ' + esc(toTxt) : 'Notas e indicações clínicas'}</div>
+      <div class="lt-b">${esc(note.trim())}</div>
+      <div class="lt-sign"><div class="nm">${esc(prof.nome)}</div><div class="tt">${[prof.titulo, cedulaTxt].filter(Boolean).map(esc).join(' · ')}</div></div>`;
+  }
+  if (pro){
+    const recipName = d.recipient ? d.recipient.name : '';
+    paintLetter(d.proNote, recipName);
+    if (d.mode === 'admin'){
+      const ed = document.getElementById('note-edit'); ed.classList.remove('hidden');
+      const sync = () => {
+        const to = document.getElementById('ne-to').value.trim();
+        document.getElementById('rcp-line').innerHTML = to ? `Para: <b>${esc(to)}</b>` : '';
+        paintLetter(document.getElementById('ne-txt').value, to.split('·')[0].trim());
+      };
+      ed.addEventListener('input', sync);
+    }
+  }
   const tb = document.getElementById('toolbar'); tb.classList.remove('hidden');
   document.getElementById('info').textContent = d.mode === 'admin' ? (pro ? 'Pré-visualização — versão para profissionais (inclui notas clínicas).' : 'Pré-visualização (área reservada) — notas internas excluídas.') :
     (d.expires ? `Link válido até ${P.formatDate(String(d.expires).slice(0,10))}.` : '');

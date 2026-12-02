@@ -81,6 +81,10 @@
       },
       async revokeShare(token) { must(await sb.from('plg_shares').update({ revoked: true }).eq('token', token)); },
       async getReportByToken(token) { return must(await sb.rpc('plg_get_report', { p_token: token })); },
+      async getProfile() {
+        const r = must(await sb.from('osteo_config').select('value').eq('key', 'perfil').maybeSingle());
+        return r ? r.value : null;
+      },
     };
   }
 
@@ -162,11 +166,13 @@
         state.shares.unshift(s); return clone(s);
       },
       async revokeShare(token) { const s = state.shares.find(x => x.token === token); if (s) s.revoked = true; },
+      async getProfile() { return { nome: 'Joana Teixeira', titulo: 'Osteopata Pediátrica', cedula: '00000 (exemplo)', contacto: '', email: '' }; },
       async getReportByToken() {
         // Em demo, o relatório por link mostra sempre a primeira paciente de exemplo.
         const p = state.patients[0];
         return { patient: { name: p.name, birth_date: p.birth_date, diagnosis: p.diagnosis },
-          measurements: clone(state.measurements.filter(m => m.patient_id === p.id)).map(m => { delete m.notes_internal; return m; }) };
+          measurements: clone(state.measurements.filter(m => m.patient_id === p.id)).map(m => { delete m.notes_internal; return m; }),
+          perfil: { nome: 'Joana Teixeira', titulo: 'Osteopata Pediátrica', cedula: '00000 (exemplo)' } };
       },
     };
   }

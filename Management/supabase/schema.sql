@@ -184,6 +184,11 @@ $cfg$::jsonb)
 on conflict (key) do update set value = excluded.value
   where coalesce(jsonb_array_length(public.osteo_config.value->'clinics'), 0) = 0;
 
+-- Perfil profissional (aparece nos relatórios; editável em Gestão → Definições)
+insert into public.osteo_config (key, value) values ('perfil', jsonb_build_object(
+  'nome', 'Joana Teixeira', 'titulo', 'Osteopata Pediátrica', 'cedula', '', 'contacto', '', 'email', ''))
+on conflict (key) do nothing;
+
 -- =====================================================================
 --  PLAGIOCEFALIAS
 -- =====================================================================
@@ -308,7 +313,8 @@ begin
                  'notes_parents', m.notes_parents)
                order by m.measured_on)
           from public.plg_measurements m where m.patient_id = p.id), '[]'::json),
-    'expires_at', s.expires_at
+    'expires_at', s.expires_at,
+    'perfil', (select c.value from public.osteo_config c where c.key = 'perfil')
   ) into result
   from public.plg_patients p where p.id = s.patient_id;
 

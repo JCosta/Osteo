@@ -46,6 +46,7 @@
 
   .userbar{ position:absolute; top:1.5rem; right:1.5rem; display:flex; gap:.6rem; align-items:center; font-size:.75rem; }
   .userbar span{ opacity:.65; }
+  .userbar .ub-link{ background:var(--paper); border:1px solid var(--sky); border-radius:999px; padding:.4rem .9rem; font-size:.75rem; color:var(--sage-dk); text-decoration:none; }
   .userbar button{ background:var(--paper); border:1px solid var(--sky); border-radius:999px; padding:.4rem .9rem; font-size:.75rem; cursor:pointer; color:var(--sage-dk); font-family:inherit; }
   @media(max-width:680px){ .userbar{ position:static; justify-content:center; margin-bottom:.5rem; } }
   .login{ max-width:380px; margin:1rem auto 3rem; background:var(--paper); border-radius:20px; padding:2rem; box-shadow:var(--shadow); }
@@ -63,7 +64,7 @@
 </style>
 </head>
 <body>
-<div class="userbar hidden" id="userbar"><span id="who"></span><button id="btn-logout">Sair</button></div>
+<div class="userbar hidden" id="userbar"><span id="who"></span><a class="ub-link" href="Definicoes/">⚙ Definições</a><button id="btn-logout">Sair</button></div>
 <header>
   <img class="logo" src="shared/logo.png" alt="Joana Teixeira Osteopata" width="132" height="132">
   <h1>Gestão</h1>

@@ -27,7 +27,8 @@
       async signOut() { return global.MGMT.signOut(); },
 
       async listPatients() {
-        const patients = must(await sb.from('plg_patients').select('*').order('name'));
+        // só pacientes com acompanhamento de assimetria craniana ativo (os restantes vivem só em Pacientes)
+        const patients = must(await sb.from('plg_patients').select('*').eq('asymmetry_tracking', true).order('name'));
         const ms = must(await sb.from('plg_measurements')
           .select('id,patient_id,measured_on,diag_rf_lo,diag_lf_ro,length_mm,width_mm,clinic_id,clinic_name').order('measured_on'));
         return patients.map(p => Object.assign(p, { measurements: ms.filter(m => m.patient_id === p.id) }));
@@ -40,12 +41,18 @@
       async savePatient(p) {
         const row = { name: p.name, birth_date: p.birth_date, guardian_name: p.guardian_name || null,
           guardian_contact: p.guardian_contact || null, diagnosis: p.diagnosis, notes: p.notes || null, archived: !!p.archived };
+        if (!p.id) {   // nova ficha criada a partir deste módulo
+          row.asymmetry_tracking = true;
+          const months = (Date.now() - new Date(p.birth_date + 'T12:00:00Z')) / 2629800000;
+          row.profile = months < 12 ? 'bebe' : 'crianca';
+        }
         if (p.id) return must(await sb.from('plg_patients').update(row).eq('id', p.id).select().single());
         return must(await sb.from('plg_patients').insert(row).select().single());
       },
       async deletePatient(id) {
         const ms = must(await sb.from('plg_measurements').select('photo_path').eq('patient_id', id));
-        const paths = ms.map(m => m.photo_path).filter(Boolean);
+        const ph = await sb.from('osteo_photos').select('path,thumb_path').eq('patient_id', id);
+        const paths = ms.map(m => m.photo_path).concat(ph.error ? [] : ph.data.flatMap(x => [x.path, x.thumb_path])).filter(Boolean);
         if (paths.length) await sb.storage.from(BUCKET).remove(paths);
         must(await sb.from('plg_patients').delete().eq('id', id));
       },
@@ -94,6 +101,12 @@
       async getClinics() {
         const r = must(await sb.from('osteo_config').select('value').eq('key', 'vouchers').maybeSingle());
         return ((r && r.value && r.value.clinics) || []).map(c => ({ id: c.id, name: c.name, active: c.active !== false }));
+      },
+      async hasShareConsent(patientId) {
+        const r = await sb.from('osteo_consents').select('granted,revoked_on,granted_on,created_at')
+          .eq('patient_id', patientId).eq('consent_type', 'partilha_profissionais').order('granted_on', { ascending: false });
+        if (r.error || !r.data || !r.data.length) return false;
+        const c = r.data[0]; return !!c.granted && !c.revoked_on;
       },
       async getProfile() {
         const r = must(await sb.from('osteo_config').select('value').eq('key', 'perfil').maybeSingle());
@@ -185,6 +198,7 @@
       async listContacts() { return [{ id: 'demo-c1', name: 'Dra. Ana Exemplo', specialty: 'Pediatria', institution: 'Hospital Fictício', email: 'pediatra@exemplo.pt', phone: '912000111' }]; },
       async revokeShare(token) { const s = state.shares.find(x => x.token === token); if (s) s.revoked = true; },
       async getClinics() { return [{ id: 'reikizen', name: 'Escola Reikizen', active: true }, { id: 'saluslive', name: 'SalusLive - Centro Pediátrico', active: true }, { id: 'marclinic', name: 'Mar Clinic', active: false }]; },
+      async hasShareConsent() { return false; },
       async getProfile() { return { nome: 'Joana Teixeira', titulo: 'Osteopata Pediátrica', cedula: '00000 (exemplo)', contacto: '', email: '' }; },
       async getReportByToken() {
         // Em demo, o relatório por link mostra sempre a primeira paciente de exemplo.

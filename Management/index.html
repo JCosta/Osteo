@@ -34,6 +34,18 @@
   @media(max-width:980px){ .grid{ grid-template-columns:1fr 1fr; } .grid .module.wide{ grid-column:1/-1; } }
   @media(max-width:680px){ .grid{ grid-template-columns:1fr; } main{ padding:.5rem 1rem 2rem; } header{ padding-top:2rem; } }
 
+  .module.primary{ grid-column:1/-1; display:grid; grid-template-columns:auto 1fr auto; gap:1.2rem; align-items:center; }
+  .module.primary .pm-body{ display:flex; flex-direction:column; gap:.5rem; }
+  .module.primary .actions{ margin-top:0; flex-direction:column; align-items:stretch; }
+  @media(max-width:760px){ .module.primary{ grid-template-columns:1fr; } .module.primary .actions{ flex-direction:row; } }
+  .usage{ border-radius:14px; padding:.8rem 1.1rem; margin-bottom:1.2rem; font-size:.84rem; line-height:1.45; background:#FFF3E3; border:1px solid #F0D3A6; color:#7a4a17; }
+  .usage.crit{ background:#F9E1DA; border-color:#E5A796; color:#7E2F1E; }
+  .usage b{ font-weight:600; }
+  .usage .bars{ display:flex; gap:1.2rem; flex-wrap:wrap; margin-top:.45rem; }
+  .usage .bar{ flex:1; min-width:180px; font-size:.74rem; }
+  .usage .bar i{ display:block; height:6px; border-radius:6px; background:rgba(0,0,0,.08); margin-top:.25rem; overflow:hidden; }
+  .usage .bar i u{ display:block; height:100%; background:currentColor; }
+  .usage-foot{ text-align:center; font-size:.7rem; opacity:.55; margin-top:1.4rem; }
   .module{ background:var(--paper); border-radius:20px; padding:1.6rem 1.6rem 1.3rem; box-shadow:var(--shadow);
     display:flex; flex-direction:column; gap:.9rem; border:1px solid transparent; transition:border-color .15s, transform .15s; text-decoration:none; color:inherit; }
   .module:hover{ border-color:var(--sky); transform:translateY(-2px); }
@@ -84,9 +96,27 @@
     <div class="err" id="err"></div>
   </form>
 
+  <div class="usage hidden" id="usage" role="status"></div>
+
   <section class="tasks hidden" id="tasks" aria-label="Lembretes"></section>
 
   <div class="grid hidden" id="modules">
+    <section class="module primary">
+      <div class="icon" style="background:#E3EBDF">🩺</div>
+      <div class="pm-body">
+        <h2>Pacientes</h2>
+        <p>Ficha clínica de todos os pacientes — bebés, crianças, adolescentes, grávidas e adultos.</p>
+        <ul>
+          <li>Anamnese por perfil, diário clínico e avaliações com evolução</li>
+          <li>Próxima revisão com lembrete automático · fotos lado a lado · consentimentos</li>
+        </ul>
+      </div>
+      <div class="actions">
+        <a class="btn" href="Pacientes/">Abrir pacientes</a>
+        <a class="btn alt" href="Pacientes/?novo=1">+ Novo paciente</a>
+      </div>
+    </section>
+
     <section class="module wide">
       <div class="icon" style="background:#DFE7F1">📅</div>
       <h2>Agendamentos</h2>
@@ -122,7 +152,7 @@
         <li>Relatório em PDF e link privado para os pais</li>
       </ul>
       <div class="actions">
-        <a class="btn" href="Plagiocefalias/">Abrir assimetrias cranianas</a>
+        <a class="btn" href="Assimetrias/">Abrir assimetrias cranianas</a>
       </div>
     </section>
   </div>
@@ -146,10 +176,32 @@
       $('who').textContent = email; $('userbar').classList.remove('hidden');
       $('tasks').classList.remove('hidden');
       MGMT_TASKS.mount($('tasks'));
+      checkUsage();
     }
   }
 
   $('btn-logout').addEventListener('click', () => MGMT.signOut());
+
+  /* Alerta de utilização do plano gratuito do Supabase (≥ 70%). */
+  async function checkUsage(){
+    const cfg = window.MGMT_CONFIG || {};
+    const LIM = { db: (cfg.DB_LIMIT_MB || 500) * 1048576, st: (cfg.STORAGE_LIMIT_MB || 1024) * 1048576 };
+    const WARN = cfg.USAGE_WARN_PCT || 70;
+    let u;
+    try { const r = await MGMT.sb.rpc('osteo_usage'); if (r.error || !r.data) return; u = r.data; } catch (e) { return; }
+    const mb = b => (b / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: b < 10485760 ? 1 : 0 });
+    const db = u.db_bytes / LIM.db * 100, st = u.storage_bytes / LIM.st * 100, top = Math.max(db, st);
+    const bar = (l, used, lim, pct) => `<div class="bar">${l}: <b>${Math.round(pct)}%</b> (${mb(used)} de ${mb(lim)} MB)<i><u style="width:${Math.min(100, pct)}%"></u></i></div>`;
+    const foot = document.createElement('div'); foot.className = 'usage-foot';
+    foot.textContent = `Utilização do Supabase: base de dados ${Math.round(db)}% · ficheiros/fotos ${Math.round(st)}% (${u.storage_files} ficheiros)`;
+    $('modules').after(foot);
+    if (top < WARN) return;
+    const el = $('usage'); el.classList.remove('hidden'); el.classList.toggle('crit', top >= 90);
+    el.innerHTML = `⚠ <b>O espaço do Supabase está a ${Math.round(top)}% do limite do plano gratuito.</b>
+      ${top >= 90 ? 'Acima de 100% a base de dados passa a só-leitura e deixa de ser possível gravar.' : 'Convém agir antes de chegar aos 100%.'}
+      Opções: apagar fotos antigas de pacientes com alta, exportar e arquivar fichas antigas, ou passar ao plano Pro.
+      <div class="bars">${bar('Base de dados', u.db_bytes, LIM.db, db)}${bar('Ficheiros e fotos', u.storage_bytes, LIM.st, st)}</div>`;
+  }
 
   if (!MGMT.configured){ $('notice').classList.remove('hidden'); showModules(null); return; }
 

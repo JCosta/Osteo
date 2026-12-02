@@ -1,4 +1,4 @@
-# Gestão — Vouchers + Plagiocefalias
+# Gestão — Pacientes, Vouchers e Assimetrias Cranianas
 
 Área reservada em `https://osteojoana.bistrobit.fyi/Management/`, com um único login (email + palavra-passe) guardado no Supabase.
 
@@ -11,7 +11,8 @@ Management/
 ├── Vouchers/
 │   ├── index.html             Gestão de vales (registo, agendamentos, configurações)
 │   └── generator.html         Gerador de vales
-├── Plagiocefalias/            Assimetrias Cranianas — evolução craniana (ver Plagiocefalias/LEIA-ME.md)
+├── Assimetrias/               Assimetrias Cranianas — evolução craniana (ver Assimetrias/LEIA-ME.md)
+├── Plagiocefalias/            só redirecionamentos (links antigos já enviados aos pais)
 ├── Definicoes/               Perfil profissional (cédula) e contactos profissionais (pediatras…)
 ├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
 └── supabase/
@@ -29,7 +30,7 @@ Os vales publicados continuam em `Vouchers/{clínica}/generated/`, com os mesmos
 | Configuração (serviços, clínicas, terapeutas, validades) | `Vouchers/data/config.json` (público) | Tabela `osteo_config`, chave `vouchers` |
 | Registo de vales | `registry.json` no GitHub | Tabela `osteo_vouchers` |
 | Ficheiro HTML do vale | Publicado pelo browser com o token | Publicado pela Edge Function `osteo-publish-voucher` (o token fica só no Supabase) |
-| Plagiocefalias | — | Tabelas `plg_*` + bucket privado `plg-photos` |
+| Assimetrias Cranianas | — | Tabelas `plg_*` + bucket privado `plg-photos` |
 
 ## Num projeto Supabase já existente
 
@@ -64,7 +65,7 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 
 **Paciente de exemplo**: `supabase/exemplo-plagiocefalia.sql` cria um bebé fictício com 4 medições, para testes. Pode ser corrido várias vezes e apagado quando quiseres.
 
-Sem `shared/config.js` preenchido, as Plagiocefalias abrem em modo demonstração e os Vouchers mostram um aviso.
+Sem `shared/config.js` preenchido, as Assimetrias Cranianas abrem em modo demonstração e os Vouchers mostram um aviso.
 
 ## Segurança
 

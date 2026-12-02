@@ -212,6 +212,68 @@
     cbox.innerHTML = `<div class="panel"><h2>Contactos profissionais</h2><p class="hint" style="color:var(--red)">Não consegui ler os contactos: ${esc(err.message)}${/osteo_contacts|does not exist|schema cache/i.test(err.message) ? '<br>Falta correr a migração <code>2026-12-02-auditoria-partilha.sql</code> no Supabase.' : ''}</p></div>`;
   }
 
+  /* ---------- modelos de texto ---------- */
+  const TCATS = { sessao: 'Sessões / anamnese', pais: 'Para os pais', profissional: 'Para profissionais', geral: 'Geral' };
+  const STARTERS = [
+    { category: 'pais', title: 'Posicionamento e tummy time', body: 'Continuar a alternar o lado da cabeça ao deitar e nas mudas da fralda. Tummy time várias vezes por dia, sempre acordado(a) e com supervisão, aumentando o tempo aos poucos.' },
+    { category: 'pais', title: 'Reação após a sessão', body: 'Nas 24–48 horas seguintes é normal o bebé estar mais sonolento ou um pouco mais irritado. Se notar algo fora do habitual, entre em contacto.' },
+    { category: 'profissional', title: 'Encaminhamento para pediatra', body: 'Encaminho para avaliação pediátrica, por [motivo]. Agradeço a observação e fico disponível para partilhar a evolução clínica.' },
+    { category: 'sessao', title: 'Sessão de seguimento', body: 'Refere melhoria desde a última sessão. Sem sinais de alarme. Tratamento bem tolerado. Manter indicações para casa.' },
+  ];
+  const tbox = document.createElement('section');
+  tbox.className = 'contacts'; tbox.id = 'modelos';
+  cbox.after(tbox);
+  let tpls = [];
+  async function loadTpl(){ const { data, error } = await MGMT.sb.from('osteo_templates').select('*').order('category').order('title'); if (error) throw new Error(error.message); tpls = data || []; }
+  function renderTpl(){
+    tbox.innerHTML = `<div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+        <div><h2>Modelos de texto</h2><p class="hint" style="margin:0">Textos que repetes muitas vezes (indicações para casa, notas de sessão, cartas para o pediatra). Ficam disponíveis no botão <b>📋 Modelos</b> por cima dos campos de texto.</p></div>
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">${tpls.length ? '' : '<button class="btn ghost" id="t-start" type="button">Criar modelos de exemplo</button>'}<button class="btn" id="t-new" type="button">+ Novo modelo</button></div>
+      </div>
+      <div id="t-form-slot"></div>
+      ${tpls.length ? `<div class="c-list">${tpls.map(t => `<div class="c-card">
+          <div class="s" style="text-transform:uppercase;letter-spacing:.06em;font-size:.62rem">${esc(TCATS[t.category] || '')}</div>
+          <div class="n">${esc(t.title)}</div>
+          <div class="d" style="white-space:pre-line;max-height:7.5em;overflow:hidden">${esc(t.body)}</div>
+          <div class="a"><button class="btn ghost sm" data-te="${esc(t.id)}" type="button">Editar</button><button class="btn danger sm" data-td="${esc(t.id)}" type="button">Apagar</button></div>
+        </div>`).join('')}</div>` : '<div class="c-empty">Ainda sem modelos.</div>'}
+    </div>`;
+    tbox.querySelector('#t-new').onclick = () => tplForm(null);
+    const st = tbox.querySelector('#t-start');
+    if (st) st.onclick = async () => { const { error } = await MGMT.sb.from('osteo_templates').insert(STARTERS); if (error) return alert(error.message); await loadTpl(); renderTpl(); };
+    tbox.querySelectorAll('[data-te]').forEach(b => b.onclick = () => tplForm(tpls.find(t => t.id === b.dataset.te)));
+    tbox.querySelectorAll('[data-td]').forEach(b => b.onclick = async () => {
+      const t = tpls.find(x => x.id === b.dataset.td);
+      if (!confirm(`Apagar o modelo “${t.title}”?`)) return;
+      const { error } = await MGMT.sb.from('osteo_templates').delete().eq('id', t.id);
+      if (error) return alert(error.message);
+      await loadTpl(); renderTpl();
+    });
+  }
+  function tplForm(t){
+    const slot = tbox.querySelector('#t-form-slot');
+    slot.innerHTML = `<form class="c-form" id="tf"><div class="grid">
+        <label>Nome<input name="title" required maxlength="120" value="${esc(t ? t.title : '')}"></label>
+        <label>Usar em<select name="category" style="padding:.62rem .75rem;border:1px solid var(--sky);border-radius:10px;background:var(--cream);font-family:inherit;font-size:.92rem;color:var(--sage-dk)">${Object.entries(TCATS).map(([k, l]) => `<option value="${k}" ${t && t.category === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="full">Texto<textarea name="body" required rows="5" style="padding:.62rem .75rem;border:1px solid var(--sky);border-radius:10px;background:var(--cream);font-family:inherit;font-size:.92rem;color:var(--sage-dk);width:100%;resize:vertical">${esc(t ? t.body : '')}</textarea></label>
+      </div>
+      <div class="actions"><span class="status" id="tst"></span><button class="btn ghost" type="button" id="t-cancel">Cancelar</button><button class="btn" type="submit">${t ? 'Guardar' : 'Adicionar modelo'}</button></div></form>`;
+    slot.querySelector('#t-cancel').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelector('[name=title]').focus();
+    slot.querySelector('#tf').onsubmit = async e => {
+      e.preventDefault();
+      const fd = new FormData(e.target), v = { title: String(fd.get('title')).trim(), category: fd.get('category'), body: String(fd.get('body')).trim() };
+      const q = t ? MGMT.sb.from('osteo_templates').update(v).eq('id', t.id) : MGMT.sb.from('osteo_templates').insert(v);
+      const { error } = await q;
+      if (error){ slot.querySelector('#tst').className = 'status err'; slot.querySelector('#tst').textContent = error.message; return; }
+      await loadTpl(); renderTpl();
+    };
+  }
+  try { await loadTpl(); renderTpl(); }
+  catch (err){ tbox.innerHTML = `<div class="panel"><h2>Modelos de texto</h2><p class="hint" style="color:var(--red)">Não consegui ler os modelos: ${esc(err.message)}${/osteo_templates|does not exist|schema cache/i.test(err.message) ? '<br>Falta correr a migração <code>2026-12-02-pacientes.sql</code> no Supabase.' : ''}</p></div>`; }
+  if (location.hash === '#modelos') setTimeout(() => tbox.scrollIntoView({ behavior: 'smooth' }), 100);
+
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const btn = document.getElementById('save'), st = document.getElementById('st');

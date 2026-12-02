@@ -35,6 +35,8 @@ alter table public.plg_patients drop constraint if exists plg_patients_sex_chk;
 alter table public.plg_patients add constraint plg_patients_sex_chk check (sex is null or sex in ('F','M'));
 -- o diagnóstico de assimetria passa a ser opcional para quem não é acompanhado por isso
 alter table public.plg_patients alter column diagnosis drop not null;
+alter table public.plg_patients alter column diagnosis drop default;   -- só se aplica a quem tem assimetria
+alter table public.plg_patients alter column birth_date drop not null;   -- adultos: data de nascimento opcional
 
 -- ---------- Anamnese (uma por paciente; campos variam com o perfil) ----
 create table if not exists public.osteo_anamnesis (

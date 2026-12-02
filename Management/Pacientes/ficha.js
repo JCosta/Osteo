@@ -1,0 +1,539 @@
+/* Pacientes — ficha clínica (separadores: resumo, dados, anamnese, diário,
+ * avaliação, assimetria craniana, fotos, consentimentos). */
+'use strict';
+const $ = s => document.querySelector(s);
+const { esc, fmtDate, age, reviewBadge, toast, openModal, closeModal, todayISO, addDays, daysBetween, field, readForm } = PU;
+const pid = new URLSearchParams(location.search).get('id');
+
+const S = { p: null, anam: {}, sessions: [], assessments: [], consents: [], photos: [], meas: [], clinics: [], tab: 'resumo', showAll: false, dirty: false };
+let chart = null;
+
+const TABS = [
+  ['resumo', 'Resumo'], ['dados', 'Dados'], ['anamnese', 'Anamnese'], ['diario', 'Diário clínico'],
+  ['avaliacao', 'Avaliação'], ['assimetria', 'Assimetria craniana'], ['fotos', 'Fotos'], ['consentimentos', 'Consentimentos'],
+];
+const profile = () => S.p.profile || 'bebe';
+const showAsym = () => S.p.asymmetry_tracking || ['bebe', 'crianca'].includes(profile());
+const clinicName = id => { const c = S.clinics.find(x => x.id === id); return c ? c.name : null; };
+const clinicOptions = sel => `<option value="">—</option>` + S.clinics.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+
+window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+(async function init() {
+  if (!MGMT.configured) { $('#no-config').classList.remove('hidden'); $('#loading').remove(); return; }
+  const s = await MGMT.requireAdmin();
+  $('#who').textContent = (s && s.user && s.user.email) || '';
+  $('#top-actions').classList.remove('hidden');
+  $('#btn-logout').onclick = () => MGMT.signOut();
+  if (!pid) { location.replace('./'); return; }
+  try { await loadAll(); }
+  catch (e) { $('#main').innerHTML = `<a class="back" href="./">← Pacientes</a><div class="error">Não foi possível abrir a ficha: ${esc(e.message)}</div>`; return; }
+  const h = location.hash.slice(1);
+  if (TABS.some(t => t[0] === h)) S.tab = h;
+  render();
+  window.addEventListener('hashchange', () => {
+    const t = location.hash.slice(1);
+    if (TABS.some(x => x[0] === t) && t !== S.tab) { if (S.dirty && !confirm('Há alterações na anamnese por guardar. Sair sem guardar?')) { history.replaceState(null, '', '#' + S.tab); return; } S.dirty = false; S.tab = t; render(); }
+  });
+})();
+
+async function loadAll() {
+  const [p, anam, sessions, assessments, consents, photos, meas, clinics] = await Promise.all([
+    PD.getPatient(pid), PD.getAnamnesis(pid),
+    PD.list('osteo_sessions', pid, 'session_date'), PD.list('osteo_assessments', pid, 'assessed_on'),
+    PD.list('osteo_consents', pid, 'granted_on'), PD.list('osteo_photos', pid, 'taken_on'),
+    PD.measurements(pid), PD.clinics().catch(() => []),
+  ]);
+  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics });
+  document.title = `${p.name} · Ficha`;
+}
+
+/* ================= cabeçalho + separadores ================= */
+function render() {
+  const p = S.p, pr = PX.PROFILES[profile()] || PX.PROFILES.adulto;
+  const counts = { diario: S.sessions.length, avaliacao: S.assessments.length, fotos: S.photos.length + S.meas.filter(m => m.photo_path).length, assimetria: S.meas.length };
+  const tabs = TABS.filter(t => t[0] !== 'assimetria' || showAsym());
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = 'resumo';
+  const contact = [p.phone, p.email, p.guardian_contact].filter(Boolean)[0];
+  $('#main').innerHTML = `
+    <a class="back" href="./">← Pacientes</a>
+    <section class="px-head">
+      <div class="av">${pr.icon}</div>
+      <div style="min-width:0">
+        <h2>${esc(p.name)}</h2>
+        <div class="sub">${esc(pr.label)}${p.birth_date ? ` · ${age(p.birth_date)} (${fmtDate(p.birth_date)})` : ''}${p.guardian_name && PX.isMinor(profile()) ? ` · EE: ${esc(p.guardian_name)}` : ''}${contact ? ` · ${esc(contact)}` : ''}</div>
+        <div class="tags">
+          ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
+          ${p.usual_clinic_name ? `<span class="tag">📍 ${esc(p.usual_clinic_name)}</span>` : ''}
+          ${p.archived ? '<span class="tag">Alta / arquivado</span>' : ''}
+          ${reviewBadge(p.next_review_date)}
+        </div>
+        ${p.alerts ? `<div class="tag alert" style="margin-top:.5rem;white-space:normal;border-radius:10px;padding:.35rem .7rem">⚠ ${esc(p.alerts)}</div>` : ''}
+      </div>
+      <div class="acts">
+        <button class="btn" id="h-session">＋ Sessão</button>
+        <button class="btn ghost" id="h-review">📅 Revisão</button>
+        ${p.phone || p.guardian_contact ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(String(p.phone || p.guardian_contact).replace(/\D/g, '').replace(/^(?!351)(9\d{8})$/, '351$1'))}">WhatsApp</a>` : ''}
+      </div>
+    </section>
+    <nav class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button class="ptab ${k === S.tab ? 'on' : ''}" data-t="${k}" role="tab">${l}${counts[k] ? `<span class="n">${counts[k]}</span>` : ''}</button>`).join('')}</nav>
+    <section id="tab"></section>`;
+  document.querySelectorAll('.ptab').forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
+  $('#h-session').onclick = () => sessionModal();
+  $('#h-review').onclick = () => reviewModal();
+  const on = $('.ptab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  if (chart) { chart.destroy(); chart = null; }
+  ({ resumo: tabResumo, dados: tabDados, anamnese: tabAnamnese, diario: tabDiario, avaliacao: tabAvaliacao,
+     assimetria: tabAssimetria, fotos: tabFotos, consentimentos: tabConsent })[S.tab]();
+}
+async function refresh(tab) { await loadAll(); if (tab) { S.tab = tab; history.replaceState(null, '', '#' + tab); } render(); }
+
+/* ================= resumo ================= */
+function consentStatus(type) {
+  const rows = S.consents.filter(c => c.consent_type === type).sort((a, b) => (b.granted_on || '').localeCompare(a.granted_on || '') || (b.created_at || '').localeCompare(a.created_at || ''));
+  const c = rows[0];
+  if (!c) return { key: 'none', label: 'Por registar' };
+  if (c.granted && !c.revoked_on) return { key: 'ok', label: `Autorizado em ${fmtDate(c.granted_on)}`, row: c };
+  return { key: 'no', label: c.revoked_on ? `Revogado em ${fmtDate(c.revoked_on)}` : `Recusado em ${fmtDate(c.granted_on)}`, row: c };
+}
+function tabResumo() {
+  const p = S.p;
+  const ev = [];
+  S.sessions.forEach(s => ev.push({ d: s.session_date, ic: '🩺', t: `<b>${esc(PX.SESSION_TYPES[s.session_type] || 'Sessão')}</b>${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${s.subjective ? `<br><span style="opacity:.8">${esc(s.subjective.slice(0, 140))}${s.subjective.length > 140 ? '…' : ''}</span>` : ''}`, go: 'diario' }));
+  S.meas.forEach(m => { const c = PLG.compute(m); ev.push({ d: m.measured_on, ic: '📐', t: `<b>Medição craniana</b>${c.cvai != null ? ` · CVAI ${PLG.fmt(c.cvai, 2)}%` : ''}${c.ci != null ? ` · IC ${PLG.fmt(c.ci)}` : ''}`, go: 'assimetria' }); });
+  S.assessments.forEach(a => ev.push({ d: a.assessed_on, ic: '📊', t: '<b>Avaliação</b>' + (a.notes ? ` · ${esc(a.notes.slice(0, 100))}` : ''), go: 'avaliacao' }));
+  const byDay = {}; S.photos.forEach(f => { byDay[f.taken_on] = (byDay[f.taken_on] || 0) + 1; });
+  Object.entries(byDay).forEach(([d, n]) => ev.push({ d, ic: '📷', t: `<b>${n} foto${n > 1 ? 's' : ''}</b>`, go: 'fotos' }));
+  ev.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
+
+  const missing = Object.keys(PX.CONSENTS).filter(k => ['dados_saude', 'fotos'].includes(k) && consentStatus(k).key !== 'ok');
+  const anamFilled = Object.values(S.anam || {}).filter(v => v !== '' && v != null).length;
+  const lastAssess = S.assessments[0];
+
+  $('#tab').innerHTML = `<div class="sec-grid">
+    <div>
+      <div class="panel"><div class="panel-head"><h3>Linha do tempo</h3><button class="btn sm" id="r-new">＋ Sessão</button></div>
+        ${ev.length ? `<div class="timeline">${ev.slice(0, 25).map(e => `<div class="tl" data-go="${e.go}" style="cursor:pointer"><div class="ic">${e.ic}</div><div><div class="d">${fmtDate(e.d, true)}</div><div class="t">${e.t}</div></div></div>`).join('')}</div>`
+          : '<div class="empty-box">Sem registos ainda. Começa pela anamnese e pela primeira sessão.</div>'}
+      </div>
+    </div>
+    <div>
+      <div class="panel"><h3>Próxima revisão</h3>
+        ${p.next_review_date ? `<p style="margin:.2rem 0 .7rem;font-size:.95rem"><b>${fmtDate(p.next_review_date, true)}</b> ${reviewBadge(p.next_review_date)}</p><p class="usage-note">Há um lembrete automático no painel.</p>` : '<p style="font-size:.85rem;opacity:.75;margin:.2rem 0 .7rem">Sem revisão marcada.</p>'}
+        <button class="btn ghost sm" id="r-review">${p.next_review_date ? 'Alterar' : 'Marcar revisão'}</button>
+      </div>
+      <div class="panel"><h3>Estado da ficha</h3>
+        <div class="timeline" style="gap:.4rem;font-size:.82rem">
+          <div class="tl" data-go="anamnese" style="cursor:pointer"><div class="ic">${anamFilled ? '✅' : '⬜'}</div><div class="t">Anamnese ${anamFilled ? `(${anamFilled} campos)` : 'por preencher'}</div></div>
+          <div class="tl" data-go="consentimentos" style="cursor:pointer"><div class="ic">${missing.length ? '⚠️' : '✅'}</div><div class="t">${missing.length ? 'Consentimentos em falta: ' + missing.map(k => PX.CONSENTS[k].label.toLowerCase()).join(', ') : 'Consentimentos essenciais registados'}</div></div>
+          <div class="tl" data-go="avaliacao" style="cursor:pointer"><div class="ic">${lastAssess ? '📊' : '⬜'}</div><div class="t">${lastAssess ? 'Última avaliação a ' + fmtDate(lastAssess.assessed_on) : 'Sem avaliações'}</div></div>
+        </div>
+      </div>
+      <div class="panel"><h3>Dados principais</h3>
+        <div class="kv">
+          ${kv('Motivo', p.main_complaint || S.anam.motivo)}${kv('Encaminhado por', p.referred_by || S.anam.encaminhado)}
+          ${kv('Telefone', p.phone)}${kv('Email', p.email)}
+          ${PX.isMinor(profile()) ? kv('Encarregado(a) de educação', p.guardian_name) + kv('Contacto EE', p.guardian_contact) : kv('Profissão', p.occupation)}
+          ${p.notes ? `<div class="full"><span>Notas internas</span>${esc(p.notes)}</div>` : ''}
+        </div>
+      </div>
+    </div></div>`;
+  document.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { location.hash = el.dataset.go; });
+  $('#r-new').onclick = () => sessionModal();
+  $('#r-review').onclick = () => reviewModal();
+}
+const kv = (l, v) => v ? `<div><span>${esc(l)}</span>${esc(v)}</div>` : '';
+
+/* ================= próxima revisão ================= */
+function reviewModal(preset) {
+  const cur = preset !== undefined ? preset : S.p.next_review_date;
+  const base = todayISO();
+  const bg = openModal(`<h3>Próxima revisão</h3>
+    <p class="hint">Cria (ou atualiza) um lembrete “Revisão — ${esc(S.p.name)}” no painel, com essa data.</p>
+    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.8rem">
+      ${[2, 3, 4, 6, 8, 12].map(w => `<button class="tab" data-w="${w}">${w} semanas</button>`).join('')}
+    </div>
+    <label class="f">Data<input type="date" id="rv-date" value="${esc(cur || '')}" min="${base}"></label>
+    <div class="modal-error" id="rv-err"></div>
+    <div class="modal-actions">
+      ${S.p.next_review_date ? '<button class="btn danger" id="rv-clear" style="margin-right:auto">Sem revisão</button>' : ''}
+      <button class="btn ghost" id="rv-cancel">Cancelar</button><button class="btn" id="rv-save">Guardar</button></div>`);
+  bg.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { bg.querySelector('#rv-date').value = addDays(base, b.dataset.w * 7); });
+  bg.querySelector('#rv-cancel').onclick = closeModal;
+  const save = async date => {
+    try { await PD.setReview(S.p, date); closeModal(); toast(date ? 'Revisão marcada — lembrete criado' : 'Revisão removida'); await refresh(); }
+    catch (e) { bg.querySelector('#rv-err').textContent = e.message; }
+  };
+  bg.querySelector('#rv-save').onclick = () => { const d = bg.querySelector('#rv-date').value; if (!d) { bg.querySelector('#rv-err').textContent = 'Escolhe uma data.'; return; } save(d); };
+  const cl = bg.querySelector('#rv-clear'); if (cl) cl.onclick = () => save(null);
+}
+
+/* ================= dados ================= */
+function tabDados() {
+  const p = S.p, minor = PX.isMinor(profile());
+  $('#tab').innerHTML = `<div class="panel"><div class="panel-head"><h3>Dados do paciente</h3></div>
+    <form id="pd" class="form-grid">
+      <label class="f full">Nome *<input name="name" required value="${esc(p.name)}"></label>
+      <label class="f">Data de nascimento<input name="birth_date" type="date" value="${esc(p.birth_date || '')}" max="${todayISO()}"></label>
+      <label class="f">Perfil<select name="profile">${Object.entries(PX.PROFILES).map(([k, x]) => `<option value="${k}" ${k === profile() ? 'selected' : ''}>${x.icon} ${esc(x.label)}</option>`).join('')}</select></label>
+      <label class="f">Sexo<select name="sex"><option value="">—</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Feminino</option><option value="M" ${p.sex === 'M' ? 'selected' : ''}>Masculino</option></select></label>
+      <label class="f">Clínica habitual<select name="usual_clinic_id">${clinicOptions(p.usual_clinic_id)}</select></label>
+      <label class="f minor">Encarregado(a) de educação<input name="guardian_name" value="${esc(p.guardian_name || '')}"></label>
+      <label class="f minor">Contacto do EE<input name="guardian_contact" value="${esc(p.guardian_contact || '')}"></label>
+      <label class="f">Telefone<input name="phone" type="tel" value="${esc(p.phone || '')}"></label>
+      <label class="f">Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
+      <label class="f">Profissão / escola<input name="occupation" value="${esc(p.occupation || '')}"></label>
+      <label class="f">Encaminhado por<input name="referred_by" value="${esc(p.referred_by || '')}"></label>
+      <label class="f full">Motivo da consulta<textarea name="main_complaint" rows="2">${esc(p.main_complaint || '')}</textarea></label>
+      <label class="f full">Alertas clínicos <small>(aparecem no topo da ficha — ex.: alergias, contraindicações)</small><textarea name="alerts" rows="2">${esc(p.alerts || '')}</textarea></label>
+      <label class="f full">Notas internas <small>(nunca aparecem em relatórios)</small><textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
+      <label class="chk full asym-opt"><input type="checkbox" name="asymmetry_tracking" ${p.asymmetry_tracking ? 'checked' : ''}> Acompanhar assimetria craniana</label>
+      <label class="f asym-diag">Tipo de assimetria<select name="diagnosis">${Object.entries(PLG.DIAGNOSIS).map(([k, l]) => `<option value="${k}" ${k === (p.diagnosis || 'plagiocefalia') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="chk full"><input type="checkbox" name="archived" ${p.archived ? 'checked' : ''}> Alta / arquivar (deixa de aparecer em “Em acompanhamento”)</label>
+    </form>
+    <div class="modal-error" id="pd-err"></div>
+    <div class="modal-actions"><button class="btn danger" id="pd-del" style="margin-right:auto">Apagar ficha</button><button class="btn" id="pd-save">Guardar dados</button></div>
+  </div>`;
+  const f = $('#pd');
+  const sync = () => {
+    const pr = f.profile.value, m = PX.isMinor(pr);
+    f.querySelectorAll('.minor').forEach(el => el.classList.toggle('hidden', !m));
+    f.querySelector('.asym-opt').classList.toggle('hidden', !['bebe', 'crianca'].includes(pr) && !f.asymmetry_tracking.checked);
+    f.querySelector('.asym-diag').classList.toggle('hidden', !f.asymmetry_tracking.checked);
+  };
+  f.profile.onchange = sync; f.asymmetry_tracking.onchange = sync;
+  f.birth_date.onchange = () => { if (f.profile.value !== 'gravida') f.profile.value = PX.profileFromBirth(f.birth_date.value); sync(); };
+  sync(); void minor;
+  $('#pd-save').onclick = async () => {
+    const d = readForm(f);
+    if (!d.name) { $('#pd-err').textContent = 'Indica o nome.'; return; }
+    d.id = p.id;
+    d.asymmetry_tracking = f.asymmetry_tracking.checked; d.archived = f.archived.checked;
+    if (!d.asymmetry_tracking) delete d.diagnosis;
+    if (d.asymmetry_tracking && !d.birth_date) { $('#pd-err').textContent = 'Para acompanhar a assimetria craniana é precisa a data de nascimento.'; return; }
+    d.usual_clinic_name = clinicName(d.usual_clinic_id);
+    try { await PD.savePatient(d); toast('Dados guardados'); await refresh(); }
+    catch (e) { $('#pd-err').textContent = e.message; }
+  };
+  $('#pd-del').onclick = () => {
+    const bg = openModal(`<h3>Apagar ficha</h3><p class="hint">Apaga definitivamente a ficha, anamnese, sessões, avaliações, medições, fotos e consentimentos de <b>${esc(p.name)}</b>. Isto não se pode desfazer — para dar alta, usa antes “Alta / arquivar”.</p>
+      <label class="f">Escreve o nome do paciente para confirmar<input id="del-name" autocomplete="off"></label>
+      <div class="modal-error" id="del-err"></div>
+      <div class="modal-actions"><button class="btn ghost" id="del-c">Cancelar</button><button class="btn danger" id="del-ok">Apagar definitivamente</button></div>`);
+    bg.querySelector('#del-c').onclick = closeModal;
+    bg.querySelector('#del-ok').onclick = async () => {
+      if (bg.querySelector('#del-name').value.trim().toLowerCase() !== p.name.trim().toLowerCase()) { bg.querySelector('#del-err').textContent = 'O nome não corresponde.'; return; }
+      try { await PD.deletePatient(p.id); closeModal(); location.replace('./'); } catch (e) { bg.querySelector('#del-err').textContent = e.message; }
+    };
+  };
+}
+
+/* ================= anamnese ================= */
+function tabAnamnese() {
+  const secs = PX.ANAMNESIS.filter(s => PX.inProfile(s, profile(), S.showAll));
+  $('#tab').innerHTML = `
+    <div class="toolbar"><p class="hint" style="margin:0;font-size:.8rem;opacity:.75">Perguntas para o perfil <b>${esc(PX.PROFILES[profile()].label)}</b>. Os campos vazios não aparecem em lado nenhum.</p>
+      <label class="chk" style="margin:0"><input type="checkbox" id="an-all" ${S.showAll ? 'checked' : ''}> Mostrar todas as secções</label></div>
+    <form id="an">${secs.map(s => `<div class="anam-sec"><h4>${esc(s.title)}</h4><div class="form-grid">
+      ${s.fields.filter(f => PX.inProfile(f, profile(), S.showAll)).map(f => field(f, S.anam[f.k])).join('')}</div></div>`).join('')}
+    </form>
+    <div class="save-bar"><span class="st" id="an-st">${S.anam && Object.keys(S.anam).length ? 'Guardada.' : 'Ainda não preenchida.'}</span><button class="btn" id="an-save">Guardar anamnese</button></div>`;
+  $('#an-all').onchange = e => {
+    if (S.dirty) { S.anam = Object.assign({}, S.anam, collectAnam()); }
+    S.showAll = e.target.checked; tabAnamnese(); if (S.dirty) $('#an-st').textContent = 'Alterações por guardar.';
+  };
+  $('#an').addEventListener('input', () => { S.dirty = true; $('#an-st').textContent = 'Alterações por guardar.'; });
+  $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
+  $('#an-save').onclick = async () => {
+    const data = Object.assign({}, S.anam, collectAnam());
+    Object.keys(data).forEach(k => { if (data[k] === '' || data[k] == null) delete data[k]; });
+    try {
+      $('#an-save').disabled = true;
+      await PD.saveAnamnesis(pid, data);
+      S.anam = data; S.dirty = false; $('#an-st').textContent = 'Guardada às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.';
+      // o motivo da consulta passa para a ficha se ainda estiver vazio
+      if (data.motivo && !S.p.main_complaint) { await PD.savePatient({ id: pid, main_complaint: data.motivo }); S.p.main_complaint = data.motivo; }
+      toast('Anamnese guardada');
+    } catch (e) { $('#an-st').textContent = 'Erro: ' + e.message; }
+    finally { $('#an-save').disabled = false; }
+  };
+}
+function collectAnam() {
+  const nums = []; PX.ANAMNESIS.forEach(s => s.fields.forEach(f => { if (f.type === 'number') nums.push(f.k); }));
+  return readForm($('#an'), nums);
+}
+
+/* ================= diário clínico ================= */
+const SOAP = [
+  ['subjective', 'Subjetivo — o que refere / evolução desde a última sessão'],
+  ['objective', 'Objetivo — avaliação e achados'],
+  ['treatment', 'Tratamento — técnicas e zonas trabalhadas'],
+  ['response', 'Resposta ao tratamento'],
+  ['plan', 'Plano e indicações para casa'],
+];
+function tabDiario() {
+  $('#tab').innerHTML = `<div class="toolbar"><h3 style="margin:0">Diário clínico</h3><button class="btn" id="d-new">＋ Nova sessão</button></div>
+    ${S.sessions.length ? S.sessions.map(s => `<article class="entry ${esc(s.session_type)}">
+      <div class="eh"><div><b>${fmtDate(s.session_date, true)}</b><div class="meta">${esc(PX.SESSION_TYPES[s.session_type] || '')}${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${S.p.birth_date ? ' · ' + age(S.p.birth_date, s.session_date) : ''}</div></div>
+        <div><button class="icon-btn" data-ed="${esc(s.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(s.id)}" title="Apagar">🗑</button></div></div>
+      <div class="soap">${SOAP.filter(([k]) => s[k]).map(([k, l]) => `<div><span>${esc(l.split(' — ')[0])}</span><p>${esc(s[k])}</p></div>`).join('') || '<div><p style="opacity:.6">Sem notas.</p></div>'}</div>
+    </article>`).join('') : '<div class="empty-box">Sem sessões registadas.</div>'}`;
+  $('#d-new').onclick = () => sessionModal();
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => sessionModal(S.sessions.find(x => x.id === b.dataset.ed)));
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+    if (!confirm('Apagar este registo de sessão?')) return;
+    try { await PD.remove('osteo_sessions', b.dataset.dl); toast('Sessão apagada'); await refresh(); } catch (e) { alert(e.message); }
+  });
+}
+function sessionModal(s) {
+  const isNew = !s;
+  s = s || { session_date: todayISO(), session_type: S.sessions.length || S.meas.length ? 'seguimento' : 'primeira', clinic_id: S.p.usual_clinic_id || (S.sessions[0] && S.sessions[0].clinic_id) || '' };
+  const bg = openModal(`<h3>${isNew ? 'Nova sessão' : 'Editar sessão'}</h3>
+    <p class="hint">${esc(S.p.name)} — notas clínicas internas (não aparecem nos relatórios dos pais).</p>
+    <form id="sf" class="form-grid">
+      <label class="f">Data<input type="date" name="session_date" value="${esc(s.session_date)}" required></label>
+      <label class="f">Tipo<select name="session_type">${Object.entries(PX.SESSION_TYPES).map(([k, l]) => `<option value="${k}" ${k === s.session_type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f full">Clínica<select name="clinic_id">${clinicOptions(s.clinic_id)}</select></label>
+      ${SOAP.map(([k, l]) => `<label class="f full">${esc(l)}<textarea name="${k}" rows="${k === 'subjective' || k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`).join('')}
+      ${isNew ? `<label class="f full">Próxima revisão<select name="review"><option value="">Não marcar agora</option>${[1, 2, 3, 4, 6, 8, 12].map(w => `<option value="${w}">Daqui a ${w} semana${w > 1 ? 's' : ''}</option>`).join('')}</select><small>Cria um lembrete automático no painel.</small></label>` : ''}
+    </form>
+    <div class="modal-error" id="sf-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="sf-c">Cancelar</button><button class="btn" id="sf-ok">Guardar sessão</button></div>`, { wide: true });
+  bg.querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
+  bg.querySelector('#sf-c').onclick = closeModal;
+  bg.querySelector('#sf-ok').onclick = async () => {
+    const f = bg.querySelector('#sf'), d = readForm(f), weeks = d.review; delete d.review;
+    if (!d.session_date) { bg.querySelector('#sf-err').textContent = 'Indica a data.'; return; }
+    d.clinic_name = clinicName(d.clinic_id); d.patient_id = pid; if (!isNew) d.id = s.id;
+    try {
+      bg.querySelector('#sf-ok').disabled = true;
+      await PD.save('osteo_sessions', d);
+      if (weeks) await PD.setReview(S.p, addDays(d.session_date, Number(weeks) * 7));
+      else if (isNew && S.p.next_review_date && S.p.next_review_date <= d.session_date) await PD.setReview(S.p, null); // a revisão foi feita
+      if (d.session_type === 'alta' && !S.p.archived && confirm('Sessão de alta registada. Arquivar a ficha (alta)?')) await PD.savePatient({ id: pid, archived: true });
+      closeModal(); toast(weeks ? 'Sessão guardada — revisão marcada' : 'Sessão guardada'); await refresh('diario');
+    } catch (e) { bg.querySelector('#sf-err').textContent = e.message; bg.querySelector('#sf-ok').disabled = false; }
+  };
+}
+
+/* ================= avaliação ================= */
+function assessSecs() { return PX.ASSESSMENT.filter(s => PX.inProfile(s, profile(), false)); }
+function tabAvaliacao() {
+  const secs = assessSecs();
+  const chartFields = secs.flatMap(s => s.fields.filter(f => f.chart));
+  const rows = S.assessments.slice().sort((a, b) => a.assessed_on.localeCompare(b.assessed_on));
+  const used = chartFields.filter(f => rows.some(r => r.data && r.data[f.k] != null && r.data[f.k] !== ''));
+  $('#tab').innerHTML = `<div class="toolbar"><h3 style="margin:0">Avaliação ao longo do tempo</h3><button class="btn" id="a-new">＋ Nova avaliação</button></div>
+    ${used.length && rows.length > 1 ? `<div class="panel"><h3>Evolução</h3><div class="chart-box"><canvas id="a-chart"></canvas></div><p class="chart-note">Valores registados em cada avaliação (sem previsões).</p></div>` : ''}
+    ${S.assessments.length ? S.assessments.map(a => `<article class="entry">
+      <div class="eh"><div><b>${fmtDate(a.assessed_on, true)}</b>${S.p.birth_date ? `<div class="meta">${age(S.p.birth_date, a.assessed_on)}</div>` : ''}</div>
+      <div><button class="icon-btn" data-ed="${esc(a.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(a.id)}" title="Apagar">🗑</button></div></div>
+      <div class="metrics">${PX.ASSESSMENT.flatMap(s => s.fields).filter(f => a.data && a.data[f.k] != null && a.data[f.k] !== '').map(f => `<div class="metric"><span>${esc(f.label)}</span>${esc(a.data[f.k])}</div>`).join('')}</div>
+      ${a.notes ? `<p style="font-size:.82rem;margin:.6rem 0 0;white-space:pre-line">${esc(a.notes)}</p>` : ''}
+    </article>`).join('') : `<div class="empty-box">Sem avaliações. ${secs.length ? 'Regista a primeira para acompanhar a evolução (' + secs.map(s => s.title.toLowerCase()).join(', ') + ').' : ''}</div>`}`;
+  $('#a-new').onclick = () => assessModal();
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => assessModal(S.assessments.find(x => x.id === b.dataset.ed)));
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+    if (!confirm('Apagar esta avaliação?')) return;
+    try { await PD.remove('osteo_assessments', b.dataset.dl); await refresh('avaliacao'); } catch (e) { alert(e.message); }
+  });
+  const cv = $('#a-chart');
+  if (cv && window.Chart) {
+    const colors = ['#5C7A5E', '#E2985F', '#5C7FA6', '#C0604A', '#8A9E3C', '#8a5ca6'];
+    chart = new Chart(cv, { type: 'line',
+      data: { labels: rows.map(r => fmtDate(r.assessed_on)),
+        datasets: used.map((f, i) => ({ label: f.chart, data: rows.map(r => (r.data && r.data[f.k] !== '' && r.data[f.k] != null) ? Number(r.data[f.k]) : null),
+          borderColor: colors[i % colors.length], backgroundColor: colors[i % colors.length], tension: .25, spanGaps: true, pointRadius: 4 })) },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: { y: { beginAtZero: true } } } });
+  }
+}
+function assessModal(a) {
+  const isNew = !a; a = a || { assessed_on: todayISO(), data: {} };
+  const secs = assessSecs();
+  const bg = openModal(`<h3>${isNew ? 'Nova avaliação' : 'Editar avaliação'}</h3>
+    <p class="hint">Preenche só o que avaliaste. Os campos numéricos aparecem no gráfico de evolução.</p>
+    <form id="af"><div class="form-grid" style="margin-bottom:.8rem"><label class="f">Data<input type="date" name="assessed_on" value="${esc(a.assessed_on)}"></label></div>
+      ${secs.map(s => `<fieldset style="margin-bottom:.8rem"><legend>${esc(s.title)}</legend><div class="form-grid">${s.fields.map(f => field(f, a.data[f.k])).join('')}</div></fieldset>`).join('')}
+      <label class="f full">Notas<textarea name="notes" rows="2">${esc(a.notes || '')}</textarea></label>
+    </form>
+    <div class="modal-error" id="af-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="af-c">Cancelar</button><button class="btn" id="af-ok">Guardar</button></div>`, { wide: true });
+  bg.querySelector('#af-c').onclick = closeModal;
+  bg.querySelector('#af-ok').onclick = async () => {
+    const nums = secs.flatMap(s => s.fields.filter(f => f.type === 'number').map(f => f.k));
+    const raw = readForm(bg.querySelector('#af'), nums);
+    const data = Object.assign({}, a.data);
+    secs.forEach(s => s.fields.forEach(f => { const v = raw[f.k]; if (v === '' || v == null || (typeof v === 'number' && isNaN(v))) delete data[f.k]; else data[f.k] = v; }));
+    try { await PD.save('osteo_assessments', { id: a.id, patient_id: pid, assessed_on: raw.assessed_on || todayISO(), data, notes: raw.notes }); closeModal(); toast('Avaliação guardada'); await refresh('avaliacao'); }
+    catch (e) { bg.querySelector('#af-err').textContent = e.message; }
+  };
+}
+
+/* ================= assimetria craniana ================= */
+function tabAssimetria() {
+  const p = S.p;
+  if (!p.asymmetry_tracking) {
+    $('#tab').innerHTML = `<div class="panel" style="text-align:center"><h3>Assimetria craniana</h3>
+      <p style="font-size:.88rem;opacity:.8;max-width:520px;margin:.3rem auto 1rem">Ativa para registar medições cranianas (CVAI e índice cefálico), ver gráficos e partilhar relatórios de evolução com os pais ou com outros profissionais.</p>
+      ${p.birth_date ? '' : '<p class="modal-error">É precisa a data de nascimento (separador “Dados”).</p>'}
+      <button class="btn" id="as-on" ${p.birth_date ? '' : 'disabled'}>Ativar acompanhamento</button></div>`;
+    const b = $('#as-on'); if (b) b.onclick = async () => {
+      try { await PD.savePatient({ id: pid, asymmetry_tracking: true, diagnosis: p.diagnosis || 'plagiocefalia' }); toast('Acompanhamento ativado'); await refresh('assimetria'); } catch (e) { alert(e.message); }
+    };
+    return;
+  }
+  const rows = S.meas.map(m => Object.assign({ date: m.measured_on }, m, PLG.compute(m)));
+  const last = rows[rows.length - 1], sm = PLG.summary(rows);
+  const badge = c => c ? `<span class="badge" style="background:${c.bg};color:${c.color}">${esc(c.label)}</span>` : '';
+  $('#tab').innerHTML = `<div class="panel"><div class="panel-head"><h3>Assimetria craniana · ${esc(PLG.DIAGNOSIS[p.diagnosis] || '')}</h3>
+      <a class="btn blue" href="../Assimetrias/#p=${encodeURIComponent(pid)}">Abrir medições, gráficos e relatórios →</a></div>
+    ${last ? `<div class="cards" style="margin:.4rem 0 1rem">
+      <div class="card center"><div class="num">${PLG.fmt(last.cvai, 2)}<small style="font-size:.9rem">%</small></div><div class="lbl">CVAI atual</div><div class="sub">${badge(last.cvaiClass)}</div></div>
+      <div class="card center"><div class="num">${PLG.fmt(last.ci)}</div><div class="lbl">Índice cefálico</div><div class="sub">${badge(last.ciClass)}</div></div>
+      <div class="card center"><div class="num">${sm.cvaiTrend ? `<span class="trend ${sm.cvaiTrend.key}" style="font-size:1.4rem">${sm.cvaiTrend.icon} ${PLG.fmtSigned(sm.cvaiDelta, 2)}</span>` : '—'}</div><div class="lbl">CVAI desde a 1.ª medição</div></div>
+      <div class="card center"><div class="num">${rows.length}</div><div class="lbl">Medições</div><div class="sub">última ${fmtDate(last.measured_on)}</div></div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Data</th><th>Idade</th><th>CVAI</th><th>IC</th><th>Clínica</th></tr></thead><tbody>
+      ${rows.slice().reverse().map(r => `<tr><td>${fmtDate(r.measured_on)}</td><td>${p.birth_date ? age(p.birth_date, r.measured_on) : ''}</td><td>${PLG.fmt(r.cvai, 2)}% ${badge(r.cvaiClass)}</td><td>${PLG.fmt(r.ci)} ${badge(r.ciClass)}</td><td>${esc(r.clinic_name || '')}</td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty-box">Ainda sem medições. Regista a primeira no módulo de Assimetrias Cranianas.</div>'}
+  </div>`;
+}
+
+/* ================= fotos ================= */
+let compareSel = [];
+async function tabFotos() {
+  const all = S.photos.map(f => ({ id: f.id, src: 'photo', path: f.path, thumb: f.thumb_path || f.path, date: f.taken_on, view: f.view, notes: f.notes, size: f.size_bytes, row: f }))
+    .concat(S.meas.filter(m => m.photo_path).map(m => ({ id: 'm-' + m.id, src: 'meas', path: m.photo_path, thumb: m.photo_path, date: m.measured_on, view: 'topo', notes: 'Foto da medição craniana' })))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const total = S.photos.reduce((t, f) => t + (f.size_bytes || 0), 0);
+  $('#tab').innerHTML = `<div class="panel"><div class="panel-head"><h3>Fotos</h3><div style="display:flex;gap:.4rem;flex-wrap:wrap">
+      <button class="btn ghost" id="f-cmp" ${all.length < 2 ? 'disabled' : ''}>⇆ Comparar lado a lado</button><button class="btn" id="f-up">＋ Adicionar fotos</button></div></div>
+    ${consentStatus('fotos').key !== 'ok' ? '<div class="chk consent" style="margin:0 0 .8rem">⚠ Não há consentimento de recolha de fotografias registado para este paciente.</div>' : ''}
+    <p class="hint" id="f-hint" style="font-size:.78rem;opacity:.7;margin:0 0 .7rem">${compareSel.length ? '' : 'As fotos são comprimidas antes do envio (≈1280 px) e guardadas no armazenamento privado.'}</p>
+    ${all.length ? `<div class="gallery">${all.map(x => `<div class="ph ${compareSel.includes(x.id) ? 'sel' : ''}" data-id="${esc(x.id)}">
+      ${compareSel.includes(x.id) ? `<span class="pick">${compareSel.indexOf(x.id) + 1}</span>` : ''}
+      <img alt="" loading="lazy" data-path="${esc(x.thumb)}"><div class="cap">${fmtDate(x.date)} · ${esc(PX.PHOTO_VIEWS[x.view] || '')}${x.src === 'meas' ? ' · medição' : ''}</div></div>`).join('')}</div>
+      <p class="usage-note">${S.photos.length} foto(s) da ficha · ${(total / 1024 / 1024).toFixed(1)} MB${S.meas.some(m => m.photo_path) ? ' · inclui fotos das medições cranianas' : ''}</p>`
+      : '<div class="empty-box">Sem fotos.</div>'}</div>`;
+  const urls = await PD.signedUrls(all.map(x => x.thumb)).catch(() => ({}));
+  document.querySelectorAll('.ph img').forEach(img => { if (urls[img.dataset.path]) img.src = urls[img.dataset.path]; });
+  let comparing = compareSel.length > 0;
+  $('#f-up').onclick = photoUpload;
+  $('#f-cmp').onclick = () => {
+    comparing = !comparing; compareSel = []; tabFotosSelUI(comparing);
+  };
+  tabFotosSelUI(comparing);
+  document.querySelectorAll('.ph').forEach(el => el.onclick = async () => {
+    const x = all.find(i => i.id === el.dataset.id);
+    if (comparing) {
+      compareSel = compareSel.includes(x.id) ? compareSel.filter(i => i !== x.id) : compareSel.concat(x.id).slice(-2);
+      document.querySelectorAll('.ph').forEach(p => { p.classList.toggle('sel', compareSel.includes(p.dataset.id)); const k = p.querySelector('.pick'); if (k) k.remove(); if (compareSel.includes(p.dataset.id)) p.insertAdjacentHTML('afterbegin', `<span class="pick">${compareSel.indexOf(p.dataset.id) + 1}</span>`); });
+      if (compareSel.length === 2) { const pair = compareSel.map(id => all.find(i => i.id === id)).sort((a, b) => (a.date || '').localeCompare(b.date || '')); compareSel = []; comparing = false; tabFotosSelUI(false); document.querySelectorAll('.ph').forEach(p => { p.classList.remove('sel'); const k = p.querySelector('.pick'); if (k) k.remove(); }); compareModal(pair); }
+      return;
+    }
+    photoModal(x);
+  });
+}
+function tabFotosSelUI(on) {
+  const b = $('#f-cmp'); if (!b) return;
+  b.textContent = on ? 'Cancelar comparação' : '⇆ Comparar lado a lado';
+  $('#f-hint').textContent = on ? 'Escolhe duas fotos para comparar.' : 'As fotos são comprimidas antes do envio (≈1280 px) e guardadas no armazenamento privado.';
+}
+async function photoModal(x) {
+  const urls = await PD.signedUrls([x.path]);
+  const bg = openModal(`<h3>${fmtDate(x.date, true)} · ${esc(PX.PHOTO_VIEWS[x.view] || '')}</h3>
+    <img src="${esc(urls[x.path] || '')}" alt="" style="width:100%;border-radius:12px;max-height:65vh;object-fit:contain;background:#f4f4f4">
+    ${x.notes ? `<p style="font-size:.85rem">${esc(x.notes)}</p>` : ''}
+    ${x.size ? `<p class="usage-note">${Math.round(x.size / 1024)} KB (foto + miniatura)</p>` : ''}
+    <div class="modal-actions">${x.src === 'photo' ? '<button class="btn danger" id="ph-del" style="margin-right:auto">Apagar</button>' : '<span class="usage-note" style="margin-right:auto">Esta foto pertence a uma medição craniana.</span>'}<button class="btn ghost" id="ph-c">Fechar</button></div>`, { wide: true });
+  bg.querySelector('#ph-c').onclick = closeModal;
+  const d = bg.querySelector('#ph-del');
+  if (d) d.onclick = async () => { if (!confirm('Apagar esta foto?')) return; try { await PD.deletePhoto(x.row); closeModal(); toast('Foto apagada'); await refresh('fotos'); } catch (e) { alert(e.message); } };
+}
+async function compareModal(pair) {
+  const urls = await PD.signedUrls(pair.map(x => x.path));
+  const bg = openModal(`<h3>Comparação</h3><p class="hint">${daysBetween(pair[0].date, pair[1].date)} dias entre as duas fotos.</p>
+    <div class="compare">${pair.map(x => `<figure><img src="${esc(urls[x.path] || '')}" alt=""><figcaption>${fmtDate(x.date, true)}${S.p.birth_date ? ' · ' + age(S.p.birth_date, x.date) : ''}<br>${esc(PX.PHOTO_VIEWS[x.view] || '')}</figcaption></figure>`).join('')}</div>
+    <div class="modal-actions"><button class="btn ghost" id="cm-c">Fechar</button></div>`, { wide: true });
+  bg.querySelector('#cm-c').onclick = closeModal;
+}
+function photoUpload() {
+  const bg = openModal(`<h3>Adicionar fotos</h3>
+    <p class="hint">As fotos são reduzidas e comprimidas no teu dispositivo antes do envio (normalmente 100–250 KB cada).</p>
+    <form id="uf" class="form-grid">
+      <label class="f full">Fotos<input type="file" name="files" accept="image/*" multiple></label>
+      <label class="f">Data<input type="date" name="taken_on" value="${todayISO()}"></label>
+      <label class="f">Vista<select name="view">${Object.entries(PX.PHOTO_VIEWS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+      <label class="f full">Notas<input name="notes"></label>
+    </form>
+    <div class="usage-note" id="uf-st"></div>
+    <div class="modal-error" id="uf-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="uf-c">Cancelar</button><button class="btn" id="uf-ok">Enviar</button></div>`);
+  bg.querySelector('#uf-c').onclick = closeModal;
+  bg.querySelector('#uf-ok').onclick = async () => {
+    const f = bg.querySelector('#uf'), files = [...f.files.files];
+    if (!files.length) { bg.querySelector('#uf-err').textContent = 'Escolhe pelo menos uma foto.'; return; }
+    bg.querySelector('#uf-ok').disabled = true;
+    let orig = 0, fin = 0;
+    try {
+      for (let i = 0; i < files.length; i++) {
+        bg.querySelector('#uf-st').textContent = `A comprimir e enviar ${i + 1} de ${files.length}…`;
+        const row = await PD.uploadPhoto(files[i], pid, { taken_on: f.taken_on.value || todayISO(), view: f.view.value, notes: f.notes.value });
+        orig += files[i].size; fin += row.size_bytes || 0;
+      }
+      closeModal(); toast(`${files.length} foto(s) guardada(s) · ${(orig / 1048576).toFixed(1)} MB → ${(fin / 1048576).toFixed(2)} MB`); await refresh('fotos');
+    } catch (e) { bg.querySelector('#uf-err').textContent = e.message; bg.querySelector('#uf-ok').disabled = false; }
+  };
+}
+
+/* ================= consentimentos ================= */
+function tabConsent() {
+  const minor = PX.isMinor(profile());
+  $('#tab').innerHTML = `<div class="panel"><div class="panel-head"><h3>Consentimentos (RGPD)</h3><button class="btn" id="c-new">＋ Registar consentimento</button></div>
+    <p class="hint" style="font-size:.78rem;opacity:.7;margin:-.3rem 0 .8rem">${minor ? 'Paciente menor — o consentimento é dado pelo(a) encarregado(a) de educação.' : 'Consentimento dado pelo próprio paciente.'} Cada registo fica guardado com data e forma de recolha; ao revogar, o histórico mantém-se.</p>
+    ${Object.entries(PX.CONSENTS).map(([k, c]) => { const st = consentStatus(k); return `<div class="consent"><div><div class="cl">${esc(c.label)}</div><div class="ch">${esc(c.hint)}</div></div>
+      <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap"><span class="cs ${st.key}">${st.key === 'ok' ? '✔ ' : st.key === 'no' ? '✖ ' : ''}${esc(st.label)}${st.row && st.row.granted_by ? ' · ' + esc(st.row.granted_by) : ''}</span>
+      ${st.key === 'ok' ? `<button class="btn danger sm" data-rev="${esc(st.row.id)}">Revogar</button>` : `<button class="btn ghost sm" data-add="${k}">Registar</button>`}</div></div>`; }).join('')}
+  </div>
+  ${S.consents.length ? `<div class="panel"><h3>Histórico</h3><div class="table-wrap"><table><thead><tr><th>Data</th><th>Consentimento</th><th>Decisão</th><th>Por</th><th>Forma</th><th></th></tr></thead><tbody>
+    ${S.consents.map(c => `<tr><td>${fmtDate(c.granted_on)}</td><td>${esc((PX.CONSENTS[c.consent_type] || {}).label || c.consent_type)}</td><td>${c.granted ? (c.revoked_on ? 'Autorizado · revogado ' + fmtDate(c.revoked_on) : 'Autorizado') : 'Recusado'}</td><td>${esc(c.granted_by || '')}${c.relationship ? ` (${esc(c.relationship)})` : ''}</td><td>${esc(c.method || '')}</td><td><button class="icon-btn" data-dl="${esc(c.id)}" title="Apagar registo (engano)">🗑</button></td></tr>`).join('')}
+  </tbody></table></div></div>` : ''}`;
+  $('#c-new').onclick = () => consentModal();
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => consentModal(b.dataset.add));
+  document.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {
+    if (!confirm('Registar a revogação deste consentimento com a data de hoje?')) return;
+    try { await PD.save('osteo_consents', { id: b.dataset.rev, revoked_on: todayISO() }); toast('Consentimento revogado'); await refresh('consentimentos'); } catch (e) { alert(e.message); }
+  });
+  document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
+    if (!confirm('Apagar este registo? Usa apenas para corrigir um engano — para retirar uma autorização usa “Revogar”.')) return;
+    try { await PD.remove('osteo_consents', b.dataset.dl); await refresh('consentimentos'); } catch (e) { alert(e.message); }
+  });
+}
+function consentModal(type) {
+  const minor = PX.isMinor(profile());
+  const bg = openModal(`<h3>Registar consentimento</h3>
+    <form id="cf" class="form-grid">
+      <div class="full" style="display:flex;flex-direction:column;gap:.35rem">${Object.entries(PX.CONSENTS).map(([k, c]) => `<label class="chk" style="margin:0"><input type="checkbox" name="t_${k}" ${!type || k === type ? (type || ['dados_saude', 'fotos', 'relatorios_pais'].includes(k) ? 'checked' : '') : ''}> ${esc(c.label)}</label>`).join('')}</div>
+      <label class="f">Decisão<select name="granted"><option value="1">Autoriza</option><option value="0">Não autoriza</option></select></label>
+      <label class="f">Data<input type="date" name="granted_on" value="${todayISO()}" max="${todayISO()}"></label>
+      <label class="f">Dado por<input name="granted_by" value="${esc(minor ? (S.p.guardian_name || '') : S.p.name)}"></label>
+      <label class="f">Relação<select name="relationship">${(minor ? ['Mãe', 'Pai', 'Tutor(a) legal', 'Outro'] : ['Próprio(a)', 'Representante legal']).map(o => `<option>${o}</option>`).join('')}</select></label>
+      <label class="f full">Forma de recolha<select name="method"><option>Formulário em papel assinado</option><option>Formulário digital</option><option>Verbal, registado em consulta</option><option>Email</option></select></label>
+      <label class="f full">Notas<input name="notes"></label>
+    </form>
+    <div class="modal-error" id="cf-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="cf-c">Cancelar</button><button class="btn" id="cf-ok">Registar</button></div>`);
+  bg.querySelector('#cf-c').onclick = closeModal;
+  bg.querySelector('#cf-ok').onclick = async () => {
+    const f = bg.querySelector('#cf'), d = readForm(f);
+    const types = Object.keys(PX.CONSENTS).filter(k => f['t_' + k].checked);
+    if (!types.length) { bg.querySelector('#cf-err').textContent = 'Escolhe pelo menos um consentimento.'; return; }
+    if (!d.granted_by) { bg.querySelector('#cf-err').textContent = 'Indica quem dá o consentimento.'; return; }
+    try {
+      for (const t of types) await PD.save('osteo_consents', { patient_id: pid, consent_type: t, granted: d.granted === '1', granted_on: d.granted_on || todayISO(),
+        granted_by: d.granted_by, relationship: d.relationship, method: d.method, notes: d.notes });
+      closeModal(); toast('Consentimento registado'); await refresh('consentimentos');
+    } catch (e) { bg.querySelector('#cf-err').textContent = e.message; }
+  };
+}

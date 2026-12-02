@@ -178,3 +178,11 @@ legend{ font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacit
 .adv-tip{ font-size:.76rem; line-height:1.4; padding:.4rem .6rem; border-radius:8px; margin-bottom:.35rem; background:#EEF2EC; }
 .adv-tip.warn{ background:#FAEBD3; color:#7a4a17; }
 .adv-src{ font-size:.66rem; opacity:.6; padding:.5rem .9rem .8rem; }
+
+/* partilha: pais / profissional */
+.seg{ display:flex; background:#EEF1EA; border-radius:999px; padding:.25rem; gap:.25rem; margin:.6rem 0 .3rem; }
+.seg-b{ flex:1; border:none; background:transparent; border-radius:999px; padding:.5rem .6rem; font-size:.82rem; cursor:pointer; color:var(--sage-dk); font-family:inherit; }
+.seg-b.on{ background:var(--paper); box-shadow:0 4px 10px -6px rgba(51,69,47,.45); font-weight:600; }
+.chk{ display:flex; gap:.55rem; align-items:flex-start; font-size:.8rem; line-height:1.4; margin-top:.7rem; cursor:pointer; }
+.chk input{ margin-top:.15rem; accent-color:var(--sage); width:16px; height:16px; flex:none; }
+.chk.consent{ background:#FFF6E8; border:1px solid #F0D3A6; border-radius:10px; padding:.6rem .7rem; }

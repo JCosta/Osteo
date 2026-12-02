@@ -55,6 +55,19 @@
   .prev-foot{ background:#fff; border-radius:0 0 10px 10px; padding:.7rem 1rem; font-size:.62rem; opacity:.75; border-top:1px solid rgba(185,205,203,.8); }
   .prev-wrap{ border:1px solid rgba(185,205,203,.8); border-radius:10px; overflow:hidden; }
   .prev-gap{ background:#fff; height:38px; background-image:linear-gradient(#eef1ea 1px, transparent 1px); background-size:100% 9px; opacity:.6; }
+  /* contactos profissionais */
+  .contacts{ max-width:980px; margin:1.3rem auto 0; padding:0 1.5rem; }
+  @media(max-width:820px){ .contacts{ padding:0 1rem; } }
+  .c-list{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:.7rem; margin-top:.9rem; }
+  .c-card{ border:1px solid rgba(185,205,203,.8); border-radius:12px; padding:.75rem .9rem; background:#fff; }
+  .c-card .n{ font-weight:600; font-size:.92rem; }
+  .c-card .s{ font-size:.76rem; opacity:.75; margin-top:.1rem; }
+  .c-card .d{ font-size:.76rem; margin-top:.4rem; overflow-wrap:anywhere; }
+  .c-card .a{ display:flex; gap:.4rem; margin-top:.6rem; }
+  .btn.sm{ padding:.35rem .8rem; font-size:.74rem; } .btn.ghost{ background:var(--paper); color:var(--sage-dk); border:1px solid var(--sky); }
+  .btn.danger{ background:transparent; color:var(--red); border:1px solid var(--red); }
+  .c-form{ border:1px dashed var(--sky); border-radius:12px; padding:1rem; margin-top:1rem; background:#FAFBF7; }
+  .c-empty{ font-size:.82rem; opacity:.65; padding:.6rem 0; }
   .msg{ max-width:520px; margin:2rem auto; text-align:center; background:var(--paper); padding:1.5rem; border-radius:16px; box-shadow:var(--shadow); font-size:.9rem; }
 </style>
 </head>
@@ -65,7 +78,8 @@
 </header>
 <nav class="view-tabs">
   <a class="view-tab" href="../">← Painel</a>
-  <a class="view-tab active" href="./">Perfil profissional</a>
+  <a class="view-tab active" href="#perfil">Perfil e contactos</a>
+  <a class="view-tab" href="../Auditoria/">Auditoria</a>
 </nav>
 
 <div id="root"><div class="msg">A carregar…</div></div>
@@ -99,7 +113,7 @@
   if (!perfil.nome) perfil.nome = CFG.CLINIC_NAME || '';
   if (!perfil.titulo) perfil.titulo = CFG.CLINIC_SUBTITLE || '';
 
-  root.innerHTML = `<main>
+  root.innerHTML = `<main id="perfil">
     <form class="panel" id="f">
       <h2>Perfil profissional</h2>
       <p class="hint">Estes dados aparecem no cabeçalho e no rodapé do relatório de evolução, incluindo nos links e PDFs partilhados com os pais.</p>
@@ -132,6 +146,71 @@
   }
   form.addEventListener('input', () => { preview(); document.getElementById('st').textContent = ''; });
   preview();
+
+  /* ---------- contactos profissionais ---------- */
+  const cbox = document.createElement('section');
+  cbox.className = 'contacts'; cbox.id = 'contactos';
+  root.after(cbox);
+  let contacts = [], editing = null;
+  const CF = [
+    { k: 'name', label: 'Nome', ph: 'ex.: Dra. Ana Silva', req: true, full: true },
+    { k: 'specialty', label: 'Especialidade', ph: 'ex.: Pediatria' },
+    { k: 'institution', label: 'Instituição', ph: 'ex.: Hospital / clínica' },
+    { k: 'email', label: 'Email', ph: 'ex.: ana.silva@hospital.pt', type: 'email' },
+    { k: 'phone', label: 'Telefone', ph: 'ex.: 912 345 678' },
+    { k: 'notes', label: 'Notas', ph: 'opcional', full: true },
+  ];
+  async function loadContacts(){
+    const { data, error } = await MGMT.sb.from('osteo_contacts').select('*').order('name');
+    if (error) throw new Error(error.message);
+    contacts = data || [];
+  }
+  function renderContacts(){
+    cbox.innerHTML = `<div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+        <div><h2>Contactos profissionais</h2><p class="hint" style="margin:0">Profissionais com quem partilhas relatórios (ex.: o pediatra com quem trabalhas). Ficam disponíveis ao partilhar um relatório.</p></div>
+        <button class="btn" id="c-new" type="button">+ Novo contacto</button>
+      </div>
+      <div id="c-form-slot"></div>
+      ${contacts.length ? `<div class="c-list">${contacts.map(c => `<div class="c-card">
+          <div class="n">${esc(c.name)}</div>
+          <div class="s">${esc([c.specialty, c.institution].filter(Boolean).join(' · '))}</div>
+          <div class="d">${[c.email ? '✉️ ' + esc(c.email) : '', c.phone ? '📞 ' + esc(c.phone) : ''].filter(Boolean).join('<br>')}</div>
+          <div class="a"><button class="btn ghost sm" data-ce="${esc(c.id)}" type="button">Editar</button><button class="btn danger sm" data-cd="${esc(c.id)}" type="button">Apagar</button></div>
+        </div>`).join('')}</div>` : '<div class="c-empty">Ainda sem contactos.</div>'}
+    </div>`;
+    cbox.querySelector('#c-new').onclick = () => openForm(null);
+    cbox.querySelectorAll('[data-ce]').forEach(b => b.onclick = () => openForm(contacts.find(c => c.id === b.dataset.ce)));
+    cbox.querySelectorAll('[data-cd]').forEach(b => b.onclick = async () => {
+      const c = contacts.find(x => x.id === b.dataset.cd);
+      if (!confirm(`Apagar o contacto ${c.name}? Os links já partilhados continuam válidos até expirarem ou serem revogados.`)) return;
+      const { error } = await MGMT.sb.from('osteo_contacts').delete().eq('id', c.id);
+      if (error) return alert(error.message);
+      await loadContacts(); renderContacts();
+    });
+  }
+  function openForm(c){
+    editing = c;
+    const slot = cbox.querySelector('#c-form-slot');
+    slot.innerHTML = `<form class="c-form" id="cf"><div class="grid">
+        ${CF.map(x => `<label class="${x.full ? 'full' : ''}">${x.label}<input name="${x.k}" type="${x.type || 'text'}" value="${esc(c ? c[x.k] || '' : '')}" placeholder="${esc(x.ph)}" ${x.req ? 'required' : ''} maxlength="200"></label>`).join('')}
+      </div>
+      <div class="actions"><span class="status" id="cst"></span><button class="btn ghost" type="button" id="c-cancel">Cancelar</button><button class="btn" type="submit">${c ? 'Guardar' : 'Adicionar contacto'}</button></div></form>`;
+    slot.querySelector('#c-cancel').onclick = () => { slot.innerHTML = ''; };
+    slot.querySelector('[name=name]').focus();
+    slot.querySelector('#cf').onsubmit = async e => {
+      e.preventDefault();
+      const v = {}; CF.forEach(x => { v[x.k] = String(new FormData(e.target).get(x.k) || '').trim() || null; });
+      const q = editing ? MGMT.sb.from('osteo_contacts').update(v).eq('id', editing.id) : MGMT.sb.from('osteo_contacts').insert(v);
+      const { error } = await q;
+      if (error){ slot.querySelector('#cst').className = 'status err'; slot.querySelector('#cst').textContent = error.message; return; }
+      await loadContacts(); renderContacts();
+    };
+  }
+  try { await loadContacts(); renderContacts(); }
+  catch (err){
+    cbox.innerHTML = `<div class="panel"><h2>Contactos profissionais</h2><p class="hint" style="color:var(--red)">Não consegui ler os contactos: ${esc(err.message)}${/osteo_contacts|does not exist|schema cache/i.test(err.message) ? '<br>Falta correr a migração <code>2026-12-02-auditoria-partilha.sql</code> no Supabase.' : ''}</p></div>`;
+  }
 
   form.addEventListener('submit', async e => {
     e.preventDefault();

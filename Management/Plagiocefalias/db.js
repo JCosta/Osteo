@@ -75,9 +75,18 @@
       async listShares(patientId) {
         return must(await sb.from('plg_shares').select('*').eq('patient_id', patientId).order('created_at', { ascending: false }));
       },
-      async createShare(patientId, days) {
+      async createShare(patientId, days, opts = {}) {
         const expires_at = days ? new Date(Date.now() + days * 86400000).toISOString() : null;
-        return must(await sb.from('plg_shares').insert({ patient_id: patientId, expires_at }).select().single());
+        const row = { patient_id: patientId, expires_at };
+        if (opts.audience === 'profissional') Object.assign(row, {
+          audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
+          include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed });
+        return must(await sb.from('plg_shares').insert(row).select().single());
+      },
+      async listContacts() {
+        const r = await sb.from('osteo_contacts').select('*').order('name');
+        if (r.error) throw new Error(r.error.message);
+        return r.data || [];
       },
       async revokeShare(token) { must(await sb.from('plg_shares').update({ revoked: true }).eq('token', token)); },
       async getReportByToken(token) { return must(await sb.rpc('plg_get_report', { p_token: token })); },
@@ -165,11 +174,14 @@
       async removePhoto(path) { delete photos[path]; },
       async photoUrl(path) { return photos[path] || null; },
       async listShares(pid) { return clone(state.shares.filter(s => s.patient_id === pid)); },
-      async createShare(pid, days) {
-        const s = { token: 'demo' + uid().replace(/-/g, ''), patient_id: pid, revoked: false, view_count: 0,
-          expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null, created_at: new Date().toISOString() };
+      async createShare(pid, days, opts = {}) {
+        const s = Object.assign({ token: 'demo' + uid().replace(/-/g, ''), patient_id: pid, revoked: false, view_count: 0, audience: 'pais',
+          expires_at: days ? new Date(Date.now() + days * 86400000).toISOString() : null, created_at: new Date().toISOString() },
+          opts.audience === 'profissional' ? { audience: 'profissional', contact_id: opts.contact_id || null, recipient_name: opts.recipient_name || null,
+            include_internal_notes: !!opts.include_internal_notes, consent_confirmed: !!opts.consent_confirmed } : {});
         state.shares.unshift(s); return clone(s);
       },
+      async listContacts() { return [{ id: 'demo-c1', name: 'Dra. Ana Exemplo', specialty: 'Pediatria', institution: 'Hospital Fictício', email: 'pediatra@exemplo.pt', phone: '912000111' }]; },
       async revokeShare(token) { const s = state.shares.find(x => x.token === token); if (s) s.revoked = true; },
       async getClinics() { return [{ id: 'reikizen', name: 'Escola Reikizen', active: true }, { id: 'saluslive', name: 'SalusLive - Centro Pediátrico', active: true }, { id: 'marclinic', name: 'Mar Clinic', active: false }]; },
       async getProfile() { return { nome: 'Joana Teixeira', titulo: 'Osteopata Pediátrica', cedula: '00000 (exemplo)', contacto: '', email: '' }; },

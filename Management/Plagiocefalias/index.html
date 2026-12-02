@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Evolução Craniana · Plagiocefalias</title>
+<title>Assimetrias Cranianas · Evolução Craniana</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -33,7 +33,7 @@
 <nav class="view-tabs">
   <a class="view-tab" href="../">← Painel</a>
   <a class="view-tab" href="../Vouchers/">Vales</a>
-  <a class="view-tab active" href="./">Plagiocefalias</a>
+  <a class="view-tab active" href="./">Assimetrias Cranianas</a>
 </nav>
 
 <div class="demo-banner hidden" id="demo-banner">
@@ -220,7 +220,7 @@ function renderDetail(){
       <div class="detail-actions">
         <button class="btn apricot" id="btn-add-m">+ Nova medição</button>
         <a class="btn blue" href="relatorio.html?p=${encodeURIComponent(p.id)}" target="_blank" rel="noopener">📄 Relatório / PDF</a>
-        <button class="btn wa" id="btn-share">🔗 Partilhar com os pais</button>
+        <button class="btn wa" id="btn-share">🔗 Partilhar</button>
         <button class="btn ghost" id="btn-edit-p">Editar</button>
       </div>
     </div>
@@ -498,53 +498,128 @@ function reportLink(token){ return new URL('relatorio.html?t=' + encodeURICompon
 
 async function shareModal(p){
   const days = CFG.SHARE_DAYS_DEFAULT || 90;
+  let contacts = [];
+  try { contacts = await db.listContacts(); } catch (e) { contacts = []; }
+  let audience = 'pais';
+  const firstName = p.name.split(' ')[0];
   const bg = openModal(`
-    <h3>Partilhar evolução com os pais</h3>
-    <p class="hint">Gera um link privado, só de leitura, com o relatório sempre atualizado (inclui todo o histórico). Os pais podem guardá-lo em PDF. Notas internas e contactos nunca são mostrados. Podes revogar o link a qualquer momento.</p>
-    <div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap">
-      <label class="f" style="flex:1;min-width:160px">Validade<select id="sh-days">
-        <option value="30">30 dias</option><option value="90" ${days==90?'selected':''}>90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="0">Sem validade</option></select></label>
-      <button class="btn" id="sh-new">Gerar novo link</button>
+    <h3>Partilhar relatório · ${esc(p.name)}</h3>
+    <div class="seg" role="tablist">
+      <button type="button" class="seg-b on" data-aud="pais">👪 Pais</button>
+      <button type="button" class="seg-b" data-aud="profissional">🩺 Profissional de saúde</button>
+    </div>
+    <p class="hint" id="sh-hint"></p>
+    <div id="sh-pro" class="hidden">
+      <div class="form-grid">
+        <label class="f full">Profissional<select id="sh-contact">
+          ${contacts.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.specialty ? ' · ' + esc(c.specialty) : ''}</option>`).join('')}
+          <option value="">Outro (escrever o nome)…</option></select></label>
+        <label class="f full hidden" id="sh-other-wrap">Nome do profissional<input id="sh-other" placeholder="ex.: Dr. João Pediatra" maxlength="200"></label>
+      </div>
+      ${contacts.length ? '' : '<p class="hint" style="margin:.4rem 0 0">Ainda não tens contactos guardados — podes acrescentá-los em <a href="../Definicoes/#contactos">Definições</a>.</p>'}
+      <label class="chk"><input type="checkbox" id="sh-notes" checked> Incluir as minhas notas clínicas (notas internas das consultas e notas gerais do paciente)</label>
+      <label class="chk consent"><input type="checkbox" id="sh-consent"> Confirmo que os pais / encarregados de educação autorizaram a partilha destes dados de saúde com este profissional.</label>
+    </div>
+    <div style="display:flex;gap:.5rem;align-items:flex-end;flex-wrap:wrap;margin-top:.8rem">
+      <label class="f" style="flex:1;min-width:160px">Validade do link<select id="sh-days">
+        <option value="7">7 dias</option><option value="30">30 dias</option><option value="90" ${days==90?'selected':''}>90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="0">Sem validade</option></select></label>
+      <button class="btn" id="sh-new">Gerar link</button>
     </div>
     <div id="sh-result"></div>
     <div class="share-list" id="sh-list"><div class="loading" style="padding:1rem">A carregar links…</div></div>
     <div class="modal-error" id="sh-err"></div>
-    <div class="modal-actions"><button class="btn ghost" id="sh-close">Fechar</button></div>`);
+    <div class="modal-actions">
+      <a class="btn ghost" href="relatorio.html?p=${encodeURIComponent(p.id)}&v=pro" target="_blank" rel="noopener" id="sh-pdf-pro" style="margin-right:auto">📄 PDF versão profissional</a>
+      <button class="btn ghost" id="sh-close">Fechar</button></div>`);
   bg.querySelector('#sh-close').onclick = closeModal;
+  const $b = s => bg.querySelector(s);
 
-  function showResult(token){
-    const url = reportLink(token);
-    const first = (p.guardian_name||'').split(' ')[0];
-    const msg = `Olá${first?' '+first:''}! Aqui está o relatório de evolução craniana d${/a$/i.test(p.name.split(' ')[0])?'a':'o'} ${p.name.split(' ')[0]}, com todas as medições até hoje: ${url}`;
-    const num = waNumber(p.guardian_contact);
-    bg.querySelector('#sh-result').innerHTML = `
-      <div class="copy-row"><input readonly value="${esc(url)}" id="sh-url"><button class="btn sm" id="sh-copy">Copiar</button></div>
-      <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
-        <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}">Enviar por WhatsApp${num?'':' (escolher contacto)'}</a>
-        <a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(url)}">Pré-visualizar</a>
-      </div>`;
-    bg.querySelector('#sh-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { bg.querySelector('#sh-url').select(); document.execCommand('copy'); toast('Link copiado'); } };
+  function setAudience(a){
+    audience = a;
+    bg.querySelectorAll('.seg-b').forEach(b => b.classList.toggle('on', b.dataset.aud === a));
+    $b('#sh-pro').classList.toggle('hidden', a !== 'profissional');
+    $b('#sh-pdf-pro').classList.toggle('hidden', a !== 'profissional');
+    $b('#sh-hint').textContent = a === 'pais'
+      ? 'Link privado, só de leitura, com o relatório sempre atualizado. Os pais podem guardá-lo em PDF. Notas internas e contactos nunca são mostrados.'
+      : 'Versão clínica do relatório, com as medições detalhadas e, se quiseres, as tuas notas clínicas. Fica registada na auditoria, com cada abertura do link.';
+    $b('#sh-days').value = a === 'pais' ? String(days) : '30';
+    $b('#sh-result').innerHTML = '';
+    syncBtn();
   }
+  function syncBtn(){ $b('#sh-new').disabled = audience === 'profissional' && !$b('#sh-consent').checked; }
+  bg.querySelectorAll('.seg-b').forEach(b => b.onclick = () => setAudience(b.dataset.aud));
+  $b('#sh-consent').onchange = syncBtn;
+  const syncOther = () => $b('#sh-other-wrap').classList.toggle('hidden', $b('#sh-contact').value !== '');
+  $b('#sh-contact').onchange = syncOther; syncOther();
+  setAudience('pais');
+
+  function recipient(){
+    const id = $b('#sh-contact').value;
+    const c = contacts.find(x => x.id === id);
+    return c ? { contact: c, name: c.name } : { contact: null, name: $b('#sh-other').value.trim() };
+  }
+
+  function showResult(share){
+    const url = reportLink(share.token);
+    let actions = '';
+    if ((share.audience || 'pais') === 'pais'){
+      const first = (p.guardian_name||'').split(' ')[0];
+      const msg = `Olá${first?' '+first:''}! Aqui está o relatório de evolução craniana d${/a$/i.test(firstName)?'a':'o'} ${firstName}, com todas as medições até hoje: ${url}`;
+      const num = waNumber(p.guardian_contact);
+      actions = `<a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}">Enviar por WhatsApp${num?'':' (escolher contacto)'}</a>`;
+    } else {
+      const c = contacts.find(x => x.id === share.contact_id) || null;
+      const rname = c ? c.name : (share.recipient_name || '');
+      const prof = (window.PLG_CONFIG && window.PLG_CONFIG.CLINIC_NAME) || '';
+      const subj = `Relatório clínico de evolução craniana — ${p.name}`;
+      const body = `${rname ? 'Caro(a) ' + rname + ',' : 'Olá,'}\n\nPartilho o relatório clínico de evolução craniana de ${p.name} (nasc. ${P.formatDate(p.birth_date)}), com o histórico completo de medições${share.include_internal_notes ? ' e as minhas notas clínicas' : ''}:\n${url}\n\nO link é privado e ${share.expires_at ? 'válido até ' + P.formatDate(share.expires_at.slice(0,10)) : 'não expira'}. A partilha foi autorizada pelos pais.\n\nCom os melhores cumprimentos,\n${prof}`;
+      const num = c ? waNumber(c.phone) : '';
+      actions = `${c && c.email ? `<a class="btn sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">✉️ Enviar por email</a>` : `<a class="btn sm" href="mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}">✉️ Enviar por email</a>`}
+        <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(body)}">WhatsApp${num?'':' (escolher contacto)'}</a>`;
+    }
+    $b('#sh-result').innerHTML = `
+      <div class="copy-row"><input readonly value="${esc(url)}" id="sh-url"><button class="btn sm" id="sh-copy">Copiar</button></div>
+      <div style="display:flex;gap:.5rem;margin-top:.5rem;flex-wrap:wrap">${actions}
+        <a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(url)}">Pré-visualizar</a></div>`;
+    $b('#sh-copy').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { $b('#sh-url').select(); document.execCommand('copy'); toast('Link copiado'); } };
+  }
+
   async function loadList(){
     try {
       const list = await db.listShares(p.id), now = Date.now();
-      bg.querySelector('#sh-list').innerHTML = list.length ? '<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7">Links existentes</div>' + list.map(s => {
+      $b('#sh-list').innerHTML = list.length ? '<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;opacity:.7">Links existentes</div>' + list.map(s => {
         const expired = s.expires_at && new Date(s.expires_at).getTime() < now, off = s.revoked || expired;
+        const pro = s.audience === 'profissional', c = contacts.find(x => x.id === s.contact_id);
+        const who = pro ? `🩺 ${esc(c ? c.name : (s.recipient_name || 'Profissional'))}${s.include_internal_notes ? ' · com notas clínicas' : ''}` : '👪 Pais';
         return `<div class="share-item ${off?'off':''}">
-          <div>Criado ${P.formatDate(s.created_at.slice(0,10))} · ${s.revoked ? 'revogado' : expired ? 'expirado' : s.expires_at ? 'válido até '+P.formatDate(s.expires_at.slice(0,10)) : 'sem validade'}
+          <div><b style="font-weight:600">${who}</b><div>Criado ${P.formatDate(s.created_at.slice(0,10))} · ${s.revoked ? 'revogado' : expired ? 'expirado' : s.expires_at ? 'válido até '+P.formatDate(s.expires_at.slice(0,10)) : 'sem validade'}</div>
             <div style="opacity:.7">${s.view_count||0} visualizações${s.last_viewed_at?' · última '+P.formatDate(s.last_viewed_at.slice(0,10)):''}</div></div>
           ${off ? '' : `<div style="display:flex;gap:.3rem"><button class="btn ghost sm" data-use="${esc(s.token)}">Usar</button><button class="btn danger sm" data-rev="${esc(s.token)}">Revogar</button></div>`}
         </div>`; }).join('') : '';
-      bg.querySelectorAll('[data-use]').forEach(b => b.onclick = () => showResult(b.dataset.use));
+      bg.querySelectorAll('[data-use]').forEach(b => b.onclick = () => showResult(list.find(x => x.token === b.dataset.use)));
       bg.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {
-        if (!confirm('Revogar este link? Os pais deixam de conseguir abri-lo.')) return;
-        try { await db.revokeShare(b.dataset.rev); bg.querySelector('#sh-result').innerHTML=''; loadList(); toast('Link revogado'); } catch(err){ bg.querySelector('#sh-err').textContent = err.message; }
+        if (!confirm('Revogar este link? Quem o recebeu deixa de o conseguir abrir.')) return;
+        try { await db.revokeShare(b.dataset.rev); $b('#sh-result').innerHTML=''; loadList(); toast('Link revogado'); } catch(err){ $b('#sh-err').textContent = err.message; }
       });
-    } catch(err){ bg.querySelector('#sh-list').innerHTML = ''; bg.querySelector('#sh-err').textContent = err.message; }
+    } catch(err){ $b('#sh-list').innerHTML = ''; $b('#sh-err').textContent = err.message; }
   }
-  bg.querySelector('#sh-new').onclick = async () => {
-    try { const s = await db.createShare(p.id, Number(bg.querySelector('#sh-days').value)); showResult(s.token); loadList(); }
-    catch(err){ bg.querySelector('#sh-err').textContent = err.message; }
+  $b('#sh-new').onclick = async () => {
+    $b('#sh-err').textContent = '';
+    try {
+      let opts = {};
+      if (audience === 'profissional'){
+        const r = recipient();
+        if (!r.name){ $b('#sh-err').textContent = 'Indica o profissional.'; return; }
+        if (!$b('#sh-consent').checked){ $b('#sh-err').textContent = 'É preciso confirmar o consentimento dos pais.'; return; }
+        opts = { audience, contact_id: r.contact ? r.contact.id : null, recipient_name: r.name,
+                 include_internal_notes: $b('#sh-notes').checked, consent_confirmed: true };
+      }
+      const s = await db.createShare(p.id, Number($b('#sh-days').value), opts);
+      showResult(s); loadList();
+    } catch(err){
+      $b('#sh-err').textContent = /audience|consent|contact_id|column/i.test(err.message)
+        ? 'Falta correr a migração 2026-12-02-auditoria-partilha.sql no Supabase. (' + err.message + ')' : err.message;
+    }
   };
   loadList();
 }

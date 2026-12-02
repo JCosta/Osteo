@@ -1,4 +1,4 @@
-# Plagiocefalias — Evolução Craniana
+# Assimetrias Cranianas — Evolução Craniana
 
 Módulo do site `osteojoana.bistrobit.fyi` para registar medições cranianas, acompanhar a evolução e partilhar relatórios com os pais.
 

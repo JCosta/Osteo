@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Pacientes · Gestão</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+<link rel="stylesheet" href="../Assimetrias/plg.css">
+<link rel="stylesheet" href="pacientes.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<script src="forms.js"></script>
+<script src="common.js"></script>
+<script src="data.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <div class="top-actions hidden" id="top-actions">
+    <span class="who" id="who"></span>
+    <button class="btn ghost sm" id="btn-logout">Sair</button>
+  </div>
+  <h1>Pacientes</h1>
+  <p>Ficha clínica de todos os pacientes — bebés, crianças, adolescentes, grávidas e adultos.</p>
+</header>
+
+<nav class="view-tabs">
+  <a class="view-tab" href="../">← Painel</a>
+  <a class="view-tab active" href="./">Pacientes</a>
+  <a class="view-tab" href="../Assimetrias/">Assimetrias Cranianas</a>
+</nav>
+
+<div class="demo-banner hidden" id="no-config">
+  <b>Supabase não configurado</b> — preenche <code>Management/shared/config.js</code> para usar a ficha de pacientes.
+</div>
+
+<section id="list-view" class="wrap hidden">
+  <div class="cards">
+    <div class="card center"><div class="num" id="k-active">—</div><div class="lbl">Em acompanhamento</div></div>
+    <div class="card center"><div class="num" id="k-review" style="color:#B8772F">—</div><div class="lbl">Revisões em 7 dias</div></div>
+    <div class="card center"><div class="num" id="k-late" style="color:var(--red)">—</div><div class="lbl">Revisões em atraso</div></div>
+    <div class="card center"><div class="num" id="k-asym" style="color:var(--blue)">—</div><div class="lbl">Com assimetria craniana</div></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="tabs" id="filter-tabs">
+      <button class="tab active" data-f="active">Em acompanhamento</button>
+      <button class="tab" data-f="review">Revisão a marcar</button>
+      <button class="tab" data-f="archived">Alta / arquivados</button>
+      <button class="tab" data-f="all">Todos</button>
+    </div>
+    <button class="btn apricot" id="btn-new">+ Novo paciente</button>
+  </div>
+  <div class="toolbar">
+    <div class="filters-row">
+      <select id="f-profile" aria-label="Filtrar por perfil"><option value="">Todos os perfis</option></select>
+      <select id="f-clinic" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
+      <select id="f-sort" aria-label="Ordenar">
+        <option value="name">Ordenar: nome</option>
+        <option value="recent">Ordenar: última consulta</option>
+        <option value="review">Ordenar: próxima revisão</option>
+      </select>
+    </div>
+    <input class="search" id="search" type="search" placeholder="Procurar nome, contacto, queixa…">
+  </div>
+
+  <div id="list" class="pt-grid"></div>
+</section>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const { esc, fmtDate, age, reviewBadge, toast, openModal, closeModal, todayISO, daysBetween } = PU;
+let patients = [], clinics = [], filter = 'active';
+
+(async function init(){
+  if (!MGMT.configured) { $('#no-config').classList.remove('hidden'); return; }
+  const s = await MGMT.requireAdmin();
+  $('#who').textContent = (s && s.user && s.user.email) || '';
+  $('#top-actions').classList.remove('hidden');
+  $('#btn-logout').onclick = () => MGMT.signOut();
+  $('#list-view').classList.remove('hidden');
+  Object.entries(PX.PROFILES).forEach(([k, p]) => $('#f-profile').insertAdjacentHTML('beforeend', `<option value="${k}">${p.icon} ${esc(p.label)}</option>`));
+  try { clinics = await PD.clinics(); } catch (e) { clinics = []; }
+  clinics.forEach(c => $('#f-clinic').insertAdjacentHTML('beforeend', `<option value="${esc(c.id)}">${esc(c.name)}</option>`));
+  ['#f-profile', '#f-clinic', '#f-sort'].forEach(s => $(s).onchange = render);
+  $('#search').oninput = render;
+  document.querySelectorAll('#filter-tabs .tab').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#filter-tabs .tab').forEach(x => x.classList.toggle('active', x === b));
+    filter = b.dataset.f; render();
+  });
+  $('#btn-new').onclick = () => newPatient();
+  if (new URLSearchParams(location.search).get('novo')) newPatient();
+  await load();
+})();
+
+async function load(){
+  $('#list').innerHTML = '<div class="loading" style="grid-column:1/-1">A carregar…</div>';
+  try { patients = await PD.listPatients(); }
+  catch (e) { $('#list').innerHTML = `<div class="error" style="grid-column:1/-1">Não foi possível carregar: ${esc(e.message)}</div>`; return; }
+  render();
+}
+
+function render(){
+  const today = todayISO();
+  const active = patients.filter(p => !p.archived);
+  const dd = p => p.next_review_date ? daysBetween(today, p.next_review_date) : null;
+  $('#k-active').textContent = active.length;
+  $('#k-review').textContent = active.filter(p => { const d = dd(p); return d != null && d >= 0 && d <= 7; }).length;
+  $('#k-late').textContent = active.filter(p => { const d = dd(p); return d != null && d < 0; }).length;
+  $('#k-asym').textContent = active.filter(p => p.asymmetry_tracking).length;
+
+  const q = $('#search').value.trim().toLowerCase(), prof = $('#f-profile').value, cl = $('#f-clinic').value;
+  let list = patients.filter(p =>
+    (filter === 'all' || (filter === 'archived' ? p.archived : !p.archived)) &&
+    (filter !== 'review' || (p.next_review_date && dd(p) <= 14)) &&
+    (!prof || (p.profile || 'bebe') === prof) &&
+    (!cl || p.usual_clinic_id === cl) &&
+    (!q || [p.name, p.guardian_name, p.guardian_contact, p.phone, p.email, p.main_complaint, p.diagnosis].join(' ').toLowerCase().includes(q)));
+  const sort = $('#f-sort').value;
+  if (sort === 'recent') list.sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''));
+  else if (sort === 'review') list.sort((a, b) => (a.next_review_date || '9999').localeCompare(b.next_review_date || '9999'));
+  else list.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+
+  if (!list.length) {
+    $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1">${patients.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
+    return;
+  }
+  $('#list').innerHTML = list.map(p => {
+    const pr = PX.PROFILES[p.profile || 'bebe'] || PX.PROFILES.adulto;
+    const complaint = p.main_complaint || p.diagnosis || '';
+    return `<article class="ptc" data-id="${esc(p.id)}" tabindex="0">
+      <div class="top"><div class="av">${pr.icon}</div><div style="min-width:0">
+        <div class="nm">${esc(p.name)}</div>
+        <div class="mt">${esc(pr.label)}${p.birth_date ? ' · ' + age(p.birth_date) : ''}${p.usual_clinic_name ? ' · ' + esc(p.usual_clinic_name) : ''}</div></div></div>
+      ${complaint ? `<div class="mc">${esc(complaint)}</div>` : ''}
+      <div style="display:flex;gap:.3rem;flex-wrap:wrap">
+        ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
+        ${p.alerts ? '<span class="tag alert">⚠ Alerta</span>' : ''}
+        ${p.archived ? '<span class="tag">Alta</span>' : ''}
+      </div>
+      <div class="ft"><span>${p.last_visit ? 'Última consulta ' + fmtDate(p.last_visit) : 'Sem consultas registadas'}</span>${reviewBadge(p.next_review_date)}</div>
+    </article>`;
+  }).join('');
+  document.querySelectorAll('.ptc').forEach(el => {
+    const go = () => location.href = 'ficha.html?id=' + encodeURIComponent(el.dataset.id);
+    el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };
+  });
+}
+
+function newPatient(){
+  const bg = openModal(`<h3>Novo paciente</h3>
+    <p class="hint">O perfil é sugerido pela data de nascimento e define as perguntas da anamnese. Podes mudá-lo depois.</p>
+    <form id="np" class="form-grid">
+      <label class="f full">Nome *<input name="name" required autocomplete="off"></label>
+      <label class="f">Data de nascimento<input name="birth_date" type="date" max="${todayISO()}"></label>
+      <label class="f">Perfil<select name="profile">${Object.entries(PX.PROFILES).map(([k, p]) => `<option value="${k}">${p.icon} ${esc(p.label)}</option>`).join('')}</select></label>
+      <label class="f full" id="np-guard">Encarregado(a) de educação<input name="guardian_name" autocomplete="off"></label>
+      <label class="f">Telefone<input name="phone" type="tel" autocomplete="off"></label>
+      <label class="f">Email<input name="email" type="email" autocomplete="off"></label>
+      <label class="f full">Clínica habitual<select name="usual_clinic_id"><option value="">—</option>${clinics.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>
+      <label class="f full">Motivo da consulta<textarea name="main_complaint" rows="2"></textarea></label>
+      <label class="chk full"><input type="checkbox" name="asymmetry_tracking"> Acompanhar assimetria craniana (medições, gráficos e relatórios para os pais)</label>
+    </form>
+    <div class="modal-error" id="np-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="np-cancel">Cancelar</button><button class="btn" id="np-save">Criar ficha</button></div>`);
+  const f = bg.querySelector('#np');
+  let touched = false;
+  const sync = () => {
+    const pr = f.profile.value;
+    bg.querySelector('#np-guard').classList.toggle('hidden', !PX.isMinor(pr));
+    f.asymmetry_tracking.closest('label').classList.toggle('hidden', !['bebe', 'crianca'].includes(pr));
+  };
+  f.birth_date.onchange = () => { if (!touched || f.profile.value !== 'gravida') f.profile.value = PX.profileFromBirth(f.birth_date.value); sync(); };
+  f.profile.onchange = () => { touched = true; sync(); };
+  sync();
+  bg.querySelector('#np-cancel').onclick = closeModal;
+  bg.querySelector('#np-save').onclick = async () => {
+    const d = PU.readForm(f);
+    if (!d.name) { bg.querySelector('#np-err').textContent = 'Indica o nome.'; return; }
+    d.asymmetry_tracking = f.asymmetry_tracking.checked && ['bebe', 'crianca'].includes(d.profile);
+    if (!PX.isMinor(d.profile)) d.guardian_name = null;
+    const c = clinics.find(x => x.id === d.usual_clinic_id); d.usual_clinic_name = c ? c.name : null;
+    try {
+      bg.querySelector('#np-save').disabled = true;
+      const saved = await PD.savePatient(d);
+      closeModal(); toast('Ficha criada');
+      location.href = 'ficha.html?id=' + encodeURIComponent(saved.id) + '#anamnese';
+    } catch (e) { bg.querySelector('#np-err').textContent = e.message; bg.querySelector('#np-save').disabled = false; }
+  };
+}
+</script>
+</body>
+</html>

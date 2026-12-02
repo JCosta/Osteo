@@ -60,3 +60,10 @@
 .tk-loading{ padding:2rem; text-align:center; opacity:.6; }
 .tk-toast{ position:fixed; bottom:1.2rem; left:50%; transform:translateX(-50%); background:var(--sage-dk); color:var(--cream);
   padding:.6rem 1.1rem; border-radius:999px; font-size:.82rem; z-index:90; }
+
+/* recolher / expandir */
+.tk-collapse{ background:none; border:none; padding:0; margin:0; font:inherit; color:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:.4rem; }
+.tk-chev{ font-size:.8em; opacity:.6; width:1em; display:inline-block; }
+.tasks.collapsed .tk-head{ margin-bottom:0; }
+.tasks .hidden{ display:none !important; }
+a.tk-pat{ color:inherit; text-decoration:underline dotted; text-underline-offset:2px; }

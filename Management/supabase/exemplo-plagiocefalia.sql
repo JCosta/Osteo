@@ -9,6 +9,9 @@ values ('00000000-0000-4000-8000-00000000e001', 'Exemplo Teste (fictício)', cur
         'Encarregado Fictício', '', 'misto',
         'Paciente de demonstração com dados inventados, para testes. Pode ser apagado.')
 on conflict (id) do nothing;
+-- (depois da migração 2026-12-02-pacientes.sql) aparece em Pacientes e em Assimetrias Cranianas
+update public.plg_patients set asymmetry_tracking = true, profile = 'bebe'
+ where id = '00000000-0000-4000-8000-00000000e001';
 
 insert into public.plg_measurements
   (id, patient_id, measured_on, diag_rf_lo, diag_lf_ro, length_mm, width_mm, head_circ_cm, notes_parents, notes_internal)

@@ -9,13 +9,18 @@
     relatorio: { label: 'Relatório clínico',    icon: '📄', color: '#3F6A8A', bg: '#E2ECF3' },
     contactar: { label: 'Contactar / acompanhar', icon: '📞', color: '#5C7A5E', bg: '#E3EBDF' },
     remarcar:  { label: 'Remarcar',             icon: '📅', color: '#A0573A', bg: '#F6E1D8' },
+    revisao:   { label: 'Revisão',              icon: '🗓', color: '#5C5FA6', bg: '#E5E4F3' },
     outro:     { label: 'Outro',                icon: '📌', color: '#5B5B66', bg: '#ECECEF' },
   };
+  const COLLAPSE_KEY = 'mgmt-tasks-collapsed';
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (e) { /* ignora */ }
   const TITLE_HINT = {
     fatura: n => `Emitir fatura${n ? ' — ' + n : ''}`,
     relatorio: n => `Redigir relatório clínico${n ? ' — ' + n : ''}`,
     contactar: n => `Questionar estado${n ? ' de ' + n : ''}`,
     remarcar: n => `Remarcar${n ? ' ' + n : ''}`,
+    revisao: n => `Revisão${n ? ' — ' + n : ''}`,
     outro: () => '',
   };
 
@@ -79,15 +84,16 @@
     root.innerHTML = `
       <div class="tk-head">
         <div>
-          <h2>Lembretes</h2>
+          <h2><button class="tk-collapse" id="tk-collapse" aria-expanded="${!collapsed}" title="${collapsed ? 'Mostrar' : 'Recolher'} lembretes"><span class="tk-chev">${collapsed ? '▸' : '▾'}</span> Lembretes</button></h2>
           <div class="tk-sum">${open.length ? `${open.length} em aberto` : 'Nada pendente'}${nAtraso ? ` · <b class="late">${nAtraso} em atraso</b>` : ''}${nHoje ? ` · <b class="today">${nHoje} para hoje</b>` : ''}</div>
         </div>
-        <div class="tk-filters">
+        <div class="tk-filters ${collapsed ? 'hidden' : ''}">
           <select id="tk-cat" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option>
             ${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${k === catFilter ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}</select>
         </div>
       </div>
 
+      <div class="tk-body ${collapsed ? 'hidden' : ''}">
       <form class="tk-add" id="tk-add" autocomplete="off">
         <select name="category" aria-label="Tipo">${Object.entries(CATS).map(([k, c]) => `<option value="${k}">${c.icon} ${c.label}</option>`).join('')}</select>
         <input name="patient" list="tk-patients" placeholder="Paciente (opcional)" aria-label="Paciente">
@@ -106,7 +112,14 @@
 
       ${done.length ? `<button class="tk-link" id="tk-toggle-done">${showDone ? 'Esconder' : 'Mostrar'} concluídos (${done.length})</button>
         ${showDone ? `<div class="tk-list done">${done.slice(0, 30).map(row).join('')}</div>` : ''}` : ''}
+      </div>
     `;
+    root.classList.toggle('collapsed', collapsed);
+    root.querySelector('#tk-collapse').onclick = () => {
+      collapsed = !collapsed;
+      try { localStorage.setItem(COLLAPSE_KEY, collapsed ? '1' : '0'); } catch (e) { /* ignora */ }
+      render();
+    };
 
     // eventos
     const add = root.querySelector('#tk-add');
@@ -153,7 +166,7 @@
         <div class="tk-title">${esc(t.title)}</div>
         <div class="tk-meta">
           <span class="tk-cat" style="background:${c.bg};color:${c.color}">${c.icon} ${c.label}</span>
-          ${t.patient_name ? `<span class="tk-pat">👶 ${esc(t.patient_name)}</span>` : ''}
+          ${t.patient_name ? (t.patient_id ? `<a class="tk-pat" href="${global.MGMT.hubUrl}Pacientes/ficha.html?id=${encodeURIComponent(t.patient_id)}" onclick="event.stopPropagation()" title="Abrir ficha">👤 ${esc(t.patient_name)}</a>` : `<span class="tk-pat">👤 ${esc(t.patient_name)}</span>`) : ''}
           ${dates.length ? `<span class="tk-dates">${dates.join(' · ')}</span>` : ''}
           ${n ? `<span class="tk-notes">💬 ${n}</span>` : ''}
         </div>

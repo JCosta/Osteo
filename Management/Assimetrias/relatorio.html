@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Relatório de Evolução Craniana</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+<link rel="stylesheet" href="plg.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<script src="../shared/templates.js"></script>
+<script src="calc.js"></script>
+<script src="db.js"></script>
+<style>
+  body{ background:#EDE6D8; padding:1.5rem 1rem 3rem; }
+  .toolbar-r{ max-width:210mm; margin:0 auto 1rem; display:flex; justify-content:space-between; gap:.6rem; flex-wrap:wrap; align-items:center; }
+  .toolbar-r .info{ font-size:.78rem; opacity:.75; }
+  .sheet{ background:#fff; max-width:210mm; margin:0 auto; padding:16mm 15mm 14mm; box-shadow:0 20px 50px -25px rgba(51,69,47,.45); border-radius:6px; }
+  @media(max-width:640px){ body{ padding:.6rem .4rem 2rem; } .sheet{ padding:1.3rem 1rem; border-radius:12px; } }
+
+  .r-head{ display:grid; grid-template-columns:auto 1fr; align-items:center; gap:.8rem 1.6rem; border-bottom:2px solid var(--sage); padding-bottom:.9rem; }
+  .brand{ display:flex; align-items:center; gap:.9rem; }
+  .brand .logo{ width:76px; height:76px; flex:none; display:block; }
+  @media(max-width:560px){ .brand .logo{ width:60px; height:60px; } }
+  /* Identidade: nome em Arapey, subtítulo em Montserrat (proporção 65:28) */
+  .brand .n{ font-family:'Arapey',serif; font-size:2.1rem; color:#4E5B59; font-weight:400; line-height:1; letter-spacing:.005em; }
+  .brand .s{ font-family:'Montserrat',sans-serif; font-size:.905rem; color:#4E5B59; font-weight:400; margin:.3rem 0 0 .2rem; line-height:1.1; }
+  .brand .ced{ font-family:'Montserrat',sans-serif; font-size:.66rem; color:#4E5B59; opacity:.8; margin:.25rem 0 0 .2rem; letter-spacing:.02em; }
+  @media(max-width:560px){ .brand .n{ font-size:1.65rem; } .brand .s{ font-size:.71rem; } }
+  .r-title{ text-align:right; justify-self:end; border-left:1px solid rgba(92,122,94,.3); padding-left:1.4rem; }
+  .r-title .kicker{ font-family:'Montserrat',sans-serif; font-size:.62rem; letter-spacing:.16em; text-transform:uppercase; color:var(--sage); }
+  .r-title h1{ margin:.15rem 0 .25rem; font-size:1.45rem; line-height:1.1; color:#4E5B59; }
+  .r-title .meta{ font-family:'Montserrat',sans-serif; font-size:.7rem; color:#4E5B59; opacity:.8; line-height:1.45; }
+  .r-title .meta b{ font-weight:500; opacity:1; }
+  @media(max-width:640px){
+    .r-head{ grid-template-columns:1fr; }
+    .r-title{ text-align:left; justify-self:stretch; border-left:none; padding-left:0; border-top:1px dashed rgba(92,122,94,.3); padding-top:.6rem; }
+  }
+
+  .pt{ display:grid; grid-template-columns:repeat(4,1fr); gap:.6rem 1rem; margin:1rem 0 1.1rem; font-size:.82rem; }
+  .pt span{ display:block; font-size:.62rem; text-transform:uppercase; letter-spacing:.09em; opacity:.6; }
+  .pt b{ font-weight:600; }
+  @media(max-width:560px){ .pt{ grid-template-columns:1fr 1fr; } }
+
+  .summary{ background:#F5F8F2; border-left:4px solid var(--sage); border-radius:8px; padding:.9rem 1.1rem; font-size:.88rem; }
+  .summary p{ margin:.25rem 0; }
+  .summary .big{ font-family:'Fraunces',serif; font-size:1.08rem; color:var(--sage-dk); }
+
+  h2.sec{ font-size:1rem; margin:1.3rem 0 .6rem; padding-bottom:.25rem; border-bottom:1px solid rgba(185,205,203,.8); }
+
+  .gauges{ display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; }
+  @media(max-width:640px){ .gauges{ grid-template-columns:1fr; } }
+  .gauge .hd{ display:flex; justify-content:space-between; align-items:baseline; font-size:.8rem; margin-bottom:.35rem; }
+  .gauge .hd b{ font-family:'Fraunces',serif; font-size:1.3rem; }
+  .bar{ position:relative; display:flex; height:12px; border-radius:999px; overflow:visible; margin:1.3rem 0 .3rem; }
+  .bar .seg{ height:100%; }
+  .bar .seg:first-child{ border-radius:999px 0 0 999px; } .bar .seg:last-child{ border-radius:0 999px 999px 0; }
+  .pin{ position:absolute; top:-6px; width:0; height:24px; }
+  .pin::before{ content:''; position:absolute; left:-7px; top:3px; width:14px; height:14px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
+  .pin.now::before{ background:var(--sage-dk); }
+  .pin.first::before{ background:#fff; border:3px solid var(--sage-dk); opacity:.55; }
+  .pin label{ position:absolute; top:-18px; transform:translateX(-50%); font-size:.6rem; white-space:nowrap; font-weight:600; }
+  .pin.first label{ opacity:.6; top:22px; }
+  .ticks{ display:flex; font-size:.58rem; opacity:.75; }
+  .ticks div{ text-align:center; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+
+  .r-charts{ display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  @media(max-width:640px){ .r-charts{ grid-template-columns:1fr; } }
+  .r-chart{ position:relative; height:230px; }
+  .r-charts h3{ font-size:.85rem; margin:0 0 .3rem; }
+
+  table.hist{ width:100%; border-collapse:collapse; font-size:.76rem; }
+  table.hist th{ text-align:left; font-size:.6rem; text-transform:uppercase; letter-spacing:.07em; opacity:.65; padding:.4rem .35rem; border-bottom:1px solid var(--sky); }
+  table.hist td{ padding:.45rem .35rem; border-bottom:1px solid rgba(185,205,203,.5); vertical-align:top; }
+  table.hist td.n{ font-variant-numeric:tabular-nums; white-space:nowrap; }
+  table.hist tr{ break-inside:avoid; }
+  .hist-cards{ display:none; }
+  @media(max-width:640px){ table.hist{ display:none; } .hist-cards{ display:flex; flex-direction:column; gap:.6rem; } }
+  .hc{ border:1px solid rgba(185,205,203,.8); border-radius:10px; padding:.6rem .75rem; font-size:.78rem; }
+
+  .gloss{ display:grid; grid-template-columns:1fr 1fr; gap:.5rem 1.2rem; font-size:.74rem; }
+  .gloss p{ margin:0; }
+  @media(max-width:640px){ .gloss{ grid-template-columns:1fr; } }
+  .foot{ margin-top:1.4rem; padding-top:.75rem; border-top:1px solid rgba(92,122,94,.35); }
+  .foot .disc{ font-size:.64rem; line-height:1.5; color:#4E5B59; opacity:.75; margin:0 0 .55rem; }
+  .foot .sig-row{ display:flex; justify-content:space-between; align-items:baseline; gap:.4rem 1rem; flex-wrap:wrap; color:#4E5B59; }
+  .foot .who{ font-family:'Montserrat',sans-serif; font-size:.66rem; }
+  .foot .who b{ font-family:'Arapey',serif; font-weight:400; font-size:.9rem; margin-right:.35rem; }
+  .foot .ct{ font-family:'Montserrat',sans-serif; font-size:.64rem; opacity:.8; }
+  .letter{ margin:0 0 1rem; padding:1rem 1.2rem 1.1rem; border:1px solid rgba(92,122,94,.35); border-radius:10px; background:#FCFBF7; }
+  .letter .lt-h{ font-family:'Montserrat',sans-serif; font-size:.62rem; letter-spacing:.14em; text-transform:uppercase; color:var(--sage); margin-bottom:.45rem; }
+  .letter .lt-b{ font-size:.88rem; line-height:1.55; white-space:pre-line; color:#33452F; }
+  .letter .lt-sign{ margin-top:.8rem; text-align:right; color:#4E5B59; }
+  .letter .lt-sign .nm{ font-family:'Arapey',serif; font-size:1.05rem; }
+  .letter .lt-sign .tt{ font-family:'Montserrat',sans-serif; font-size:.64rem; opacity:.85; }
+  .note-edit{ max-width:210mm; margin:0 auto 1rem; background:var(--paper); border-radius:12px; padding:.8rem 1rem; box-shadow:var(--shadow); }
+  .note-edit label{ display:block; font-size:.75rem; font-weight:500; margin-bottom:.35rem; }
+  .note-edit textarea, .note-edit input{ width:100%; border:1px solid var(--sky); border-radius:10px; background:var(--cream); padding:.55rem .7rem; font-family:inherit; font-size:.88rem; color:var(--sage-dk); }
+  .note-edit textarea{ min-height:84px; resize:vertical; } .note-edit .row{ display:grid; grid-template-columns:1fr; gap:.5rem; }
+  .note-edit small{ display:block; font-size:.68rem; opacity:.65; margin-top:.3rem; }
+
+  .rcp{ font-size:.72rem; margin-top:.2rem; }
+  .clin{ background:#F3F6FA; border-left:4px solid #5C7FA6; border-radius:8px; padding:.8rem 1.1rem; font-size:.84rem; margin-top:.8rem; }
+  .clin p{ margin:.2rem 0; } .clin .big{ font-family:'Fraunces',serif; font-size:1rem; }
+  table.hist.pro{ font-size:.7rem; } table.hist.pro th{ font-size:.55rem; }
+  .units{ font-size:.62rem; opacity:.65; margin:.3rem 0 0; }
+  .hidden{ display:none !important; }
+  .msg{ max-width:520px; margin:4rem auto; text-align:center; background:var(--paper); padding:2rem; border-radius:16px; box-shadow:var(--shadow); }
+
+  /* Forma da cabeça */
+  .shape-wrap{ display:grid; grid-template-columns:200px 1fr; gap:1.2rem; align-items:start; }
+  @media(max-width:640px){ .shape-wrap{ grid-template-columns:1fr; } }
+  .baby-shape{ text-align:center; background:#F5F8F2; border-radius:12px; padding:.6rem .6rem .7rem; }
+  .baby-shape svg{ width:150px; height:155px; display:block; margin:0 auto; }
+  .baby-shape .t{ font-family:'Fraunces',serif; font-size:.95rem; color:var(--sage-dk); font-weight:600; }
+  .baby-shape .c{ font-size:.66rem; opacity:.75; line-height:1.35; margin-top:.3rem; }
+  .legend{ display:flex; justify-content:center; gap:.8rem; font-size:.64rem; margin-top:.35rem; flex-wrap:wrap; }
+  .legend i{ display:inline-block; width:16px; height:0; vertical-align:middle; margin-right:.25rem; }
+  .scale-title{ font-size:.7rem; text-transform:uppercase; letter-spacing:.08em; opacity:.7; margin:.1rem 0 .35rem; }
+  .scale-row{ display:grid; grid-template-columns:repeat(5,1fr); gap:.4rem; margin-bottom:.7rem; }
+  .scale-row .it{ text-align:center; border:1px solid transparent; border-radius:10px; padding:.25rem .15rem .35rem; position:relative; }
+  .scale-row .it svg{ width:100%; max-width:86px; height:auto; display:block; margin:0 auto; }
+  .scale-row .it .l{ font-size:.68rem; font-weight:600; }
+  .scale-row .it .r{ font-size:.58rem; opacity:.65; }
+  .scale-row .it.on{ border-color:var(--sage); background:#F5F8F2; }
+  .scale-row .it.on::after{ content:attr(data-tag); position:absolute; top:-.55rem; left:50%; transform:translateX(-50%);
+    background:var(--sage); color:#fff; font-size:.56rem; padding:.05rem .45rem; border-radius:999px; white-space:nowrap; }
+  .shape-note{ font-size:.66rem; opacity:.7; margin-top:.2rem; }
+
+  @page{ size:A4; margin:12mm 12mm 12mm; }
+  @media print{
+    body{ background:#fff; padding:0; }
+    .no-print{ display:none !important; }
+    .sheet{ box-shadow:none; padding:0; max-width:none; border-radius:0; }
+    .r-chart{ height:62mm; }
+    h2.sec{ break-after:avoid; page-break-after:avoid; }
+    h2.sec + section, h2.sec + table{ break-before:avoid; }
+    .avoid{ break-inside:avoid; }
+    .summary, .gauge .bar .seg, .brand .logo, .badge, .pin::before{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    *{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    table.hist:not(.hidden){ display:table !important; } .hist-cards{ display:none !important; }
+    .r-head{ grid-template-columns:auto 1fr !important; } .r-title{ text-align:right !important; justify-self:end !important; border-left:1px solid rgba(92,122,94,.3) !important; padding-left:1.4rem !important; border-top:none !important; padding-top:0 !important; }
+    .letter{ break-inside:avoid; }
+    .pt{ grid-template-columns:repeat(4,1fr) !important; } .gauges, .r-charts, .gloss{ grid-template-columns:1fr 1fr !important; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar-r no-print hidden" id="toolbar">
+  <span class="info" id="info"></span>
+  <div style="display:flex;gap:.5rem">
+    <button class="btn" onclick="window.print()">⬇︎ Guardar PDF / Imprimir</button>
+  </div>
+</div>
+<div class="note-edit no-print hidden" id="note-edit">
+  <div class="row">
+    <div><label for="ne-to">Para (opcional)</label><input id="ne-to" placeholder="ex.: Dra. Ana Silva · Pediatria" maxlength="200"></div>
+    <div><label for="ne-txt">Notas / indicações clínicas para o profissional</label>
+      <textarea id="ne-txt" placeholder="ex.: Bebé com preferência rotacional à direita desde o nascimento. Recomendo avaliação da mobilidade cervical…" maxlength="4000"></textarea>
+      <small>Aparece no relatório como nota assinada por ti. Escreve aqui antes de guardar o PDF — não fica gravado.</small></div>
+  </div>
+</div>
+<div id="root"><div class="msg">A carregar relatório…</div></div>
+
+<script>
+(function(){
+'use strict';
+const db = window.PLG_DB, P = window.PLG, CFG = window.PLG_CONFIG || {};
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const root = document.getElementById('root');
+const params = new URLSearchParams(location.search);
+const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+let charts = [];
+
+function fail(msg){ root.innerHTML = `<div class="msg"><h2 style="margin-top:0">Relatório indisponível</h2><p style="font-size:.9rem">${msg}</p></div>`; }
+
+async function load(){
+  const token = params.get('t'), pid = params.get('p');
+  if (token){
+    const data = await db.getReportByToken(token);
+    if (!data) return fail('Este link expirou ou foi revogado. Por favor, peça um novo link à osteopata.');
+    return { patient: data.patient, measurements: data.measurements, mode: 'public', expires: data.expires_at, perfil: data.perfil,
+             audience: data.audience || 'pais', recipient: data.recipient || null, clinicalNotes: data.clinical_notes || null,
+             proNote: data.professional_note || null };
+  }
+  if (pid){
+    await db.requireAdmin();
+    const p = await db.getPatient(pid);
+    const perfil = await db.getProfile().catch(() => null);
+    if (params.get('v') === 'pro')   // versão para profissionais (inclui notas clínicas)
+      return { patient: p, measurements: p.measurements, mode: 'admin', perfil, audience: 'profissional', recipient: null, clinicalNotes: p.notes || null };
+    return { patient: p, measurements: p.measurements.map(m => { const c = Object.assign({}, m); delete c.notes_internal; return c; }), mode: 'admin', perfil, audience: 'pais' };
+  }
+  return fail('Link incompleto.');
+}
+
+function scaleBar(segments, minV, maxV, first, now, fmtD){
+  const span = maxV - minV, pos = v => Math.max(0, Math.min(100, (v - minV) / span * 100));
+  const segs = segments.map(s => { const a = Math.max(s.from, minV), b = Math.min(s.to, maxV); return Object.assign({}, s, { w: Math.max(0, (b - a) / span * 100) }); }).filter(s => s.w > 0);
+  return `<div class="bar">${segs.map(s => `<div class="seg" style="width:${s.w}%;background:${s.color}"></div>`).join('')}
+      ${first != null && Math.abs(first - now) > 0.05 ? `<div class="pin first" style="left:${pos(first)}%"><label>1.ª: ${P.fmt(first, fmtD)}</label></div>` : ''}
+      ${now != null ? `<div class="pin now" style="left:${pos(now)}%"><label>Hoje: ${P.fmt(now, fmtD)}</label></div>` : ''}
+    </div>
+    <div class="ticks" style="margin-top:${first!=null&&Math.abs(first-now)>0.05?'1.2rem':'.2rem'}">${segs.map(s => `<div style="width:${s.w}%">${esc(s.label)}</div>`).join('')}</div>`;
+}
+const CVAI_SEGS = [
+  { from: 0, to: 3.5, label: 'Normal', color: '#9DB89A' }, { from: 3.5, to: 6.25, label: 'Leve', color: '#C9D28A' },
+  { from: 6.25, to: 8.75, label: 'Moderada', color: '#EBC07F' }, { from: 8.75, to: 11, label: 'Severa', color: '#E09D7C' },
+  { from: 11, to: 14, label: 'Muito sev.', color: '#C9766A' } ];
+const CI_SEGS = [
+  { from: 70, to: 75, label: 'Alongada', color: '#A9BED6' }, { from: 75, to: 85, label: 'Normal', color: '#9DB89A' },
+  { from: 85, to: 90, label: 'Limite', color: '#C9D28A' }, { from: 90, to: 93, label: 'Leve', color: '#EBC07F' },
+  { from: 93, to: 97, label: 'Moderada', color: '#E09D7C' }, { from: 97, to: 102, label: 'Severa', color: '#C9766A' } ];
+
+function render(d){
+  const p = d.patient, rows = P.series(p, d.measurements), today = todayISO();
+  // Perfil profissional: Supabase (Gestão → Definições) com reserva no config.js
+  const prof = { nome: CFG.CLINIC_NAME || '', titulo: CFG.CLINIC_SUBTITLE || '', contacto: CFG.CLINIC_CONTACT || '', email: '', cedula: '' };
+  Object.entries(d.perfil || {}).forEach(([k, v]) => { if (v != null && String(v).trim() !== '') prof[k] = String(v).trim(); });
+  const cedulaTxt = prof.cedula ? `Cédula Profissional n.º ${prof.cedula}` : '';
+  if (!rows.length) return fail('Ainda não existem medições registadas.');
+  const sum = P.summary(rows), last = rows[rows.length-1], first = rows[0];
+  const metric = p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
+  const firstName = p.name.split(' ')[0];
+  const showCi = rows.some(r => r.ci != null);
+
+  // Texto para os pais, em linguagem simples
+  const lines = [];
+  if (sum.cvaiDelta != null){
+    const fc = P.classifyCVAI(sum.firstCvai), lc = P.classifyCVAI(sum.lastCvai);
+    if (sum.cvaiTrend.key === 'up') lines.push(`Desde a primeira consulta, a assimetria da cabeça (CVAI) desceu de <b>${P.fmt(sum.firstCvai,1)}%</b> (${fc.label.toLowerCase()}) para <b>${P.fmt(sum.lastCvai,1)}%</b> (${lc.label.toLowerCase()})${sum.cvaiPct>0?` — uma melhoria de <b>${sum.cvaiPct}%</b>`:''}.`);
+    else if (sum.cvaiTrend.key === 'down') lines.push(`A assimetria da cabeça (CVAI) passou de ${P.fmt(sum.firstCvai,1)}% para <b>${P.fmt(sum.lastCvai,1)}%</b> desde a primeira consulta. Vamos reforçar o plano de acompanhamento.`);
+    else lines.push(`A assimetria da cabeça (CVAI) mantém-se estável: ${P.fmt(sum.firstCvai,1)}% na primeira consulta e <b>${P.fmt(sum.lastCvai,1)}%</b> agora.`);
+  } else {
+    lines.push(`Na primeira avaliação, a assimetria da cabeça (CVAI) é de <b>${P.fmt(last.cvai,1)}%</b> (${last.cvaiClass.label.toLowerCase()}).`);
+  }
+  if (sum.ciDelta != null && (sum.firstCi > 85 || sum.lastCi > 85 || p.diagnosis !== 'plagiocefalia')){
+    lines.push(`O índice cefálico (proporção largura/comprimento) passou de ${P.fmt(sum.firstCi,1)} para <b>${P.fmt(sum.lastCi,1)}</b> (valores normais entre 75 e 85).`);
+  }
+  const isNormal = metric === 'ci' ? (last.ci != null && last.ci >= 75 && last.ci <= 85) : last.cvai < 3.5;
+  if (isNormal) lines.push(`<b>Na última consulta, ${metric==='ci'?'o índice cefálico':'a assimetria'} estava dentro dos valores de referência.</b>`);
+
+  // Escalas de forma a mostrar, consoante o diagnóstico
+  const showCvaiScale = p.diagnosis !== 'braquicefalia';
+  const showCiScale = p.diagnosis !== 'plagiocefalia' && last.ci != null;
+  const cvaiLevel = last.cvaiClass ? last.cvaiClass.level : null;          // 1..5
+  const ciIdx = last.ci == null ? -1 : last.ci < 85 ? 0 : last.ci < 90 ? 1 : last.ci < 93 ? 2 : last.ci < 97 ? 3 : 4;
+  const scaleRows = [];
+  if (showCvaiScale) scaleRows.push({ title: 'Assimetria Lateral (plagiocefalia)', items: P.SHAPE_SCALES.cvai.map((x, i) => ({
+    label: x.label, range: 'CVAI ' + x.range, color: P.CVAI_SCALE[i].color, on: cvaiLevel === i + 1,
+    shape: { ci: 80, cvai: x.cvai, side: last.flatSide || 'direito' } })) });
+  if (showCiScale) scaleRows.push({ title: 'Assimetria Posterior (braquicefalia)', items: P.SHAPE_SCALES.ci.map((x, i) => ({
+    label: x.label, range: 'IC ' + x.range, color: (P.classifyCI(x.ci) || {}).color, on: ciIdx === i,
+    shape: { ci: x.ci, cvai: 1 } })) });
+
+  const lastNote = rows.slice().reverse().find(r => r.notes_parents);
+  const showLocal = rows.some(r => r.clinic_name);
+  const pro = d.audience === 'profissional';
+  const rcp = d.recipient ? [d.recipient.name, d.recipient.specialty, d.recipient.institution].filter(Boolean).join(' · ') : '';
+
+  root.innerHTML = `
+  <article class="sheet">
+    <header class="r-head">
+      <div class="brand"><img class="logo" src="../shared/logo.png" alt="${esc(prof.nome)}" width="76" height="76">
+        <div><div class="n">${esc(prof.nome)}</div><div class="s">${esc(prof.titulo)}</div>${cedulaTxt ? `<div class="ced">${esc(cedulaTxt)}</div>` : ''}</div></div>
+      <div class="r-title">
+        <div class="kicker">${pro ? 'Relatório clínico' : 'Relatório para os pais'}</div>
+        <h1>Evolução Craniana</h1>
+        <div class="meta">Emitido a ${P.formatDate(today, { month:'long' })}</div>
+        <div class="meta" id="rcp-line">${rcp ? `Para: <b>${esc(rcp)}</b>` : ''}</div>
+      </div>
+    </header>
+
+    <section class="pt">
+      <div><span>Bebé</span><b>${esc(p.name)}</b></div>
+      <div><span>Data de nascimento</span><b>${P.formatDate(p.birth_date)}</b></div>
+      <div><span>Idade atual</span><b>${P.formatAge(p.birth_date, today)}</b></div>
+      <div><span>Acompanhamento</span><b>${rows.length} ${rows.length===1?'consulta':'consultas'}</b>${rows.length>1?` <span style="display:inline;text-transform:none;letter-spacing:0">(${P.daysBetween(first.measured_on,last.measured_on)} dias)</span>`:''}</div>
+    </section>
+
+    ${pro ? `<section class="letter" id="letter"></section>` : ''}
+
+    <section class="summary avoid">
+      <p class="big">${pro ? 'Resumo clínico' : 'Resumo para os pais'}</p>
+      ${lines.map(l => `<p>${l}</p>`).join('')}
+      ${lastNote ? `<p style="margin-top:.5rem;white-space:pre-line"><b>${pro ? 'Última recomendação dada aos pais' : 'Recomendação'} (${P.formatDate(lastNote.measured_on)}):</b> ${esc(lastNote.notes_parents)}</p>` : ''}
+    </section>
+    ${pro && d.clinicalNotes ? `<section class="clin avoid"><p class="big">Notas clínicas</p><p style="white-space:pre-line">${esc(d.clinicalNotes)}</p></section>` : ''}
+
+    <h2 class="sec">Situação atual · ${P.formatDate(last.measured_on)}</h2>
+    <section class="gauges avoid">
+      <div class="gauge">
+        <div class="hd"><span>Assimetria (CVAI)</span><b style="color:${last.cvaiClass.color}">${P.fmt(last.cvai,1)}% <span class="badge" style="background:${last.cvaiClass.bg};color:${last.cvaiClass.color};font-family:Inter">${last.cvaiClass.label}</span></b></div>
+        ${scaleBar(CVAI_SEGS, 0, 14, rows.length>1?first.cvai:null, last.cvai, 1)}
+      </div>
+      ${showCi && last.ci != null ? `<div class="gauge">
+        <div class="hd"><span>Índice cefálico</span><b style="color:${last.ciClass.color}">${P.fmt(last.ci,1)} <span class="badge" style="background:${last.ciClass.bg};color:${last.ciClass.color};font-family:Inter">${last.ciClass.short}</span></b></div>
+        ${scaleBar(CI_SEGS, 70, 102, rows.length>1&&first.ci!=null?first.ci:null, last.ci, 1)}
+      </div>` : ''}
+    </section>
+
+
+    <h2 class="sec">Forma da cabeça · vista de cima</h2>
+    <section class="shape-wrap avoid">
+      <div class="baby-shape">
+        <div class="t">${esc(firstName)}</div>
+        ${P.headSvg({ ci: last.ci ?? 80, cvai: last.cvai, side: last.flatSide, highlight: true, label: 'Forma da cabeça de ' + firstName,
+            overlay: rows.length > 1 && first !== last ? { ci: first.ci ?? 80, cvai: first.cvai, side: first.flatSide || last.flatSide } : null })}
+        ${rows.length > 1 ? `<div class="legend"><span><i style="border-top:2px solid #33452F"></i>Hoje</span><span><i style="border-top:2px dashed #C0604A"></i>1.ª consulta</span></div>` : ''}
+        <div class="c">Silhueta desenhada a partir das medições de ${P.formatDate(last.measured_on)}${last.flatSide ? ` · achatamento atrás, lado ${last.flatSide}` : ''}. Não é uma fotografia.</div>
+      </div>
+      <div>
+        ${scaleRows.map(sc => `
+          <div class="scale-title">${sc.title}</div>
+          <div class="scale-row">${sc.items.map(it => `
+            <div class="it ${it.on ? 'on' : ''}" data-tag="${esc(firstName)}">
+              ${P.headSvg(it.shape)}
+              <div class="l" style="color:${it.color}">${it.label}</div><div class="r">${it.range}</div>
+            </div>`).join('')}</div>`).join('')}
+        <div class="shape-note">Exemplos ilustrativos de cada nível (vista de cima, nariz para cima; a direita do bebé fica à direita da imagem).</div>
+      </div>
+    </section>
+
+    ${rows.length > 1 ? `
+    <h2 class="sec">Evolução ao longo do tempo</h2>
+    <section class="r-charts avoid">
+      <div><h3>Assimetria (CVAI %)</h3><div class="r-chart"><canvas id="rc-cvai"></canvas></div></div>
+      ${showCi ? `<div><h3>Índice cefálico</h3><div class="r-chart"><canvas id="rc-ci"></canvas></div></div>` : ''}
+    </section>` : ''}
+
+    <h2 class="sec">Histórico de medições${pro ? ' · detalhado' : ''}</h2>
+    ${pro ? `<table class="hist pro">
+      <thead><tr><th>Data</th>${showLocal?'<th>Local</th>':''}<th>Idade</th><th>Diag. D→E</th><th>Diag. E→D</th><th>CVA</th><th>CVAI</th><th>Comp.</th><th>Larg.</th><th>IC</th><th>PC</th><th>Notas</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="n">${P.formatDate(r.measured_on)}</td>${showLocal?`<td style="font-size:.68rem">${esc(String(r.clinic_name||'').split(/\s[-–]\s/)[0])}</td>`:''}<td class="n">${esc(r.ageLabel)}</td>
+        <td class="n">${P.fmt(r.diag_rf_lo,1)}</td><td class="n">${P.fmt(r.diag_lf_ro,1)}</td><td class="n">${P.fmt(r.cva,1)}</td>
+        <td class="n"><b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,2)}%</b><div style="font-size:.62rem;opacity:.75">${r.cvaiClass.label}${r.flatSide ? ' · occ. ' + r.flatSide : ''}</div></td>
+        <td class="n">${P.fmt(r.length_mm,1)}</td><td class="n">${P.fmt(r.width_mm,1)}</td>
+        <td class="n">${r.ci!=null?`<b style="color:${r.ciClass.color}">${P.fmt(r.ci,1)}</b>`:'—'}</td>
+        <td class="n">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1):'—'}</td>
+        <td style="max-width:190px;white-space:pre-line;font-size:.7rem">${r.notes_internal ? `<div><b>Clínica:</b> ${esc(r.notes_internal)}</div>` : ''}${r.notes_parents ? `<div style="opacity:.8"><b>Aos pais:</b> ${esc(r.notes_parents)}</div>` : ''}</td></tr>`).join('')}</tbody>
+      </table>
+      <p class="units">Medidas em mm (perímetro cefálico em cm). Diagonais a ~30º da linha média; D→E = frontal direito → occipital esquerdo.</p>` : ''}
+    <table class="hist${pro ? ' hidden' : ''}">
+      <thead><tr><th>Data</th>${showLocal?'<th>Local</th>':''}<th>Idade</th><th>CVAI</th><th>Gravidade</th><th>Evolução</th>${showCi?'<th>Índ. cefálico</th>':''}<th>Perím. cefálico</th><th>Notas</th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="n">${P.formatDate(r.measured_on)}</td>${showLocal?`<td style="font-size:.7rem">${esc(String(r.clinic_name||'').split(/\s[-–]\s/)[0])}</td>`:''}<td class="n">${esc(r.ageLabel)}</td>
+        <td class="n"><b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span style="opacity:.6">(${P.fmt(r.cva,1)} mm)</span></td>
+        <td><span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span></td>
+        <td>${r.cvaiTrend.key!=='na'?`<span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:'<span style="opacity:.5">1.ª avaliação</span>'}</td>
+        ${showCi?`<td class="n">${r.ci!=null?`<b style="color:${r.ciClass.color}">${P.fmt(r.ci,1)}</b> <span style="opacity:.7">${r.ciClass.short}</span>`:'—'}</td>`:''}
+        <td class="n">${r.head_circ_cm!=null?P.fmt(r.head_circ_cm,1)+' cm':'—'}</td>
+        <td style="max-width:200px;white-space:pre-line">${esc(r.notes_parents||'')}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="hist-cards">${rows.slice().reverse().map(r => `<div class="hc">
+        ${pro ? `<div style="font-size:.7rem;opacity:.75;margin-bottom:.2rem">D→E ${P.fmt(r.diag_rf_lo,1)} · E→D ${P.fmt(r.diag_lf_ro,1)} · CVA ${P.fmt(r.cva,1)} · C ${P.fmt(r.length_mm,1)} · L ${P.fmt(r.width_mm,1)}</div>` : ''}
+        <div style="display:flex;justify-content:space-between;gap:.5rem"><b>${P.formatDate(r.measured_on)}</b><span style="opacity:.7">${esc(r.ageLabel)}</span></div>
+        <div style="margin-top:.35rem">CVAI <b style="color:${r.cvaiClass.color}">${P.fmt(r.cvai,1)}%</b> <span class="badge" style="background:${r.cvaiClass.bg};color:${r.cvaiClass.color}">${r.cvaiClass.label}</span>
+          ${r.cvaiTrend.key!=='na'?` <span class="trend ${r.cvaiTrend.key}">${r.cvaiTrend.icon} ${r.cvaiTrend.label}</span>`:''}</div>
+        ${r.ci!=null?`<div>Índ. cefálico <b>${P.fmt(r.ci,1)}</b> (${r.ciClass.short})${r.head_circ_cm!=null?` · PC ${P.fmt(r.head_circ_cm,1)} cm`:''}</div>`:''}
+        ${r.clinic_name?`<div style="opacity:.7;font-size:.72rem">${esc(String(r.clinic_name).split(/\s[-–]\s/)[0])}</div>`:''}
+        ${pro && r.notes_internal?`<div style="margin-top:.3rem;white-space:pre-line"><b>Clínica:</b> ${esc(r.notes_internal)}</div>`:''}
+        ${r.notes_parents?`<div style="margin-top:.3rem;opacity:.85;white-space:pre-line">${pro ? '<b>Aos pais:</b> ' : ''}${esc(r.notes_parents)}</div>`:''}
+      </div>`).join('')}</div>
+
+    <h2 class="sec">O que significam estes valores</h2>
+    <section class="gloss avoid">
+      <p><b>CVAI (Índice de Assimetria da Abóbada Craniana)</b> — compara as duas diagonais da cabeça. Quanto mais baixo, mais simétrica. Normal: abaixo de 3,5%. Leve: 3,5–6,25% · Moderada: 6,25–8,75% · Severa: 8,75–11% · Muito severa: acima de 11%.</p>
+      <p><b>Índice cefálico</b> — relação entre a largura e o comprimento da cabeça. Valores normais entre 75 e 85; acima de 90 indica braquicefalia (cabeça achatada atrás de forma simétrica).</p>
+      <p><b>CVA</b> — diferença, em milímetros, entre as duas diagonais. Mesmo que fique parecida entre consultas, a descida do CVAI mostra melhoria, porque a cabeça está a crescer de forma mais proporcional.</p>
+      <p><b>Perímetro cefálico</b> — o crescimento da cabeça é o principal motor da correção, por isso é registado em cada consulta.</p>
+    </section>
+
+    <footer class="foot">
+      <p class="disc">${pro
+        ? 'Documento clínico confidencial, partilhado com autorização dos pais / encarregados de educação. As medições são feitas manualmente com craniómetro, sempre pela mesma profissional (margem de erro de 1 a 2 mm).'
+        : 'Este relatório resume as medições feitas em consulta e não substitui a avaliação do médico pediatra. As medições são feitas manualmente com craniómetro, sempre pela mesma profissional (margem de erro de 1 a 2 mm).'}</p>
+      <div class="sig-row">
+        <span class="who"><b>${esc(prof.nome)}</b>${[prof.titulo, cedulaTxt].filter(Boolean).map(esc).join(' · ')}</span>
+        ${[prof.contacto, prof.email].filter(Boolean).length ? `<span class="ct">${[prof.contacto, prof.email].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
+      </div>
+    </footer>
+  </article>`;
+
+  // Nome sugerido ao guardar em PDF: NomeDoPaciente_DDMMAAAA (sem espaços nem acentos)
+  const safeName = p.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]+/g, ' ').trim().split(/\s+/)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+  const [by, bm, bd] = String(p.birth_date).slice(0, 10).split('-');
+  document.title = `${safeName || 'Paciente'}_${bd}${bm}${by}`;
+
+  // Nota / indicações para o profissional (carta assinada)
+  function paintLetter(note, toTxt){
+    const el = document.getElementById('letter'); if (!el) return;
+    if (!note || !note.trim()){ el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    el.innerHTML = `<div class="lt-h">${toTxt ? 'Nota clínica para ' + esc(toTxt) : 'Notas e indicações clínicas'}</div>
+      <div class="lt-b">${esc(note.trim())}</div>
+      <div class="lt-sign"><div class="nm">${esc(prof.nome)}</div><div class="tt">${[prof.titulo, cedulaTxt].filter(Boolean).map(esc).join(' · ')}</div></div>`;
+  }
+  if (pro){
+    const recipName = d.recipient ? d.recipient.name : '';
+    paintLetter(d.proNote, recipName);
+    if (d.mode === 'admin'){
+      const ed = document.getElementById('note-edit'); ed.classList.remove('hidden');
+      if (window.MGMT_TPL) MGMT_TPL.attach(document.getElementById('ne-txt'), 'profissional');
+      const sync = () => {
+        const to = document.getElementById('ne-to').value.trim();
+        document.getElementById('rcp-line').innerHTML = to ? `Para: <b>${esc(to)}</b>` : '';
+        paintLetter(document.getElementById('ne-txt').value, to.split('·')[0].trim());
+      };
+      ed.addEventListener('input', sync);
+    }
+  }
+  const tb = document.getElementById('toolbar'); tb.classList.remove('hidden');
+  document.getElementById('info').textContent = d.mode === 'admin' ? (pro ? 'Pré-visualização — versão para profissionais (inclui notas clínicas).' : 'Pré-visualização (área reservada) — notas internas excluídas.') :
+    (d.expires ? `Link válido até ${P.formatDate(String(d.expires).slice(0,10))}.` : '');
+
+  if (rows.length > 1){
+    const c1 = document.getElementById('rc-cvai'), c2 = document.getElementById('rc-ci');
+    charts.push(P.makeChart(c1, p, rows, 'cvai', { animation: false, dpr: 2 }));
+    if (c2) charts.push(P.makeChart(c2, p, rows, 'ci', { animation: false, dpr: 2 }));
+  }
+}
+window.addEventListener('beforeprint', () => charts.forEach(c => c && c.resize()));
+window.addEventListener('afterprint', () => charts.forEach(c => c && c.resize()));
+
+load().then(d => d && render(d)).catch(err => fail(esc(err.message)));
+})();
+</script>
+</body>
+</html>

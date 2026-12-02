@@ -1,4 +1,4 @@
-/* Plagiocefalias — fórmulas, classificação e tendência (partilhado pelas páginas).
+/* Assimetrias Cranianas — fórmulas, classificação e tendência (partilhado pelas páginas).
  * Não há previsão de recuperação: a evolução depende de muitos fatores fora do
  * controlo da terapeuta, por isso só se mostram valores medidos. */
 (function (global) {

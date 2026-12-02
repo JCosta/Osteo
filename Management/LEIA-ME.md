@@ -1,4 +1,4 @@
-# Gestão — Vouchers + Plagiocefalias
+# Gestão — Pacientes, Vouchers e Assimetrias Cranianas
 
 Área reservada em `https://osteojoana.bistrobit.fyi/Management/`, com um único login (email + palavra-passe) guardado no Supabase.
 
@@ -7,12 +7,19 @@ Management/
 ├── index.html                 Painel + login
 ├── shared/config.js           URL e chave pública do Supabase, nome da clínica
 ├── shared/auth.js             Sessão comum (todas as páginas exigem login de administradora)
-├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas)
+├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
+├── shared/templates.js        Botão "📋 Modelos" (textos reutilizáveis) por cima dos campos de texto
+├── Pacientes/
+│   ├── index.html             Lista de pacientes (todos os perfis), filtros, revisões a marcar
+│   ├── ficha.html / ficha.js  Ficha clínica: resumo, dados, anamnese, diário, avaliação, assimetria, fotos, consentimentos
+│   ├── forms.js               Perfis e perguntas da anamnese / avaliação (acrescentar campos aqui, sem migrações)
+│   └── data.js, common.js     Acesso ao Supabase e compressão de fotos no browser
 ├── Vouchers/
 │   ├── index.html             Gestão de vales (registo, agendamentos, configurações)
 │   └── generator.html         Gerador de vales
-├── Plagiocefalias/            Assimetrias Cranianas — evolução craniana (ver Plagiocefalias/LEIA-ME.md)
-├── Definicoes/               Perfil profissional (cédula) e contactos profissionais (pediatras…)
+├── Assimetrias/               Assimetrias Cranianas — evolução craniana (ver Assimetrias/LEIA-ME.md)
+├── Plagiocefalias/            só redirecionamentos (links antigos já enviados aos pais)
+├── Definicoes/               Perfil profissional (cédula), contactos profissionais e modelos de texto
 ├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
@@ -29,7 +36,8 @@ Os vales publicados continuam em `Vouchers/{clínica}/generated/`, com os mesmos
 | Configuração (serviços, clínicas, terapeutas, validades) | `Vouchers/data/config.json` (público) | Tabela `osteo_config`, chave `vouchers` |
 | Registo de vales | `registry.json` no GitHub | Tabela `osteo_vouchers` |
 | Ficheiro HTML do vale | Publicado pelo browser com o token | Publicado pela Edge Function `osteo-publish-voucher` (o token fica só no Supabase) |
-| Plagiocefalias | — | Tabelas `plg_*` + bucket privado `plg-photos` |
+| Pacientes (ficha) | Google Docs por paciente | `plg_patients` + `osteo_anamnesis`, `osteo_sessions`, `osteo_assessments`, `osteo_consents`, `osteo_photos`, `osteo_templates` |
+| Assimetrias Cranianas | — | Tabelas `plg_*` + bucket privado `plg-photos` (fotos das medições e da ficha) |
 
 ## Num projeto Supabase já existente
 
@@ -54,20 +62,29 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 7. **Site**: em *Project Settings → API*, copia o **Project URL** e a **anon public key** para `shared/config.js` e faz commit.
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
 
+**Pacientes (ficha clínica)**: um registo para todos os pacientes — bebés, crianças, adolescentes, grávidas/pós-parto e adultos. O perfil é sugerido pela data de nascimento e define as perguntas da anamnese e da avaliação. A ficha tem: resumo com linha do tempo; anamnese por perfil; diário clínico por sessão (subjetivo, objetivo, tratamento, resposta, plano); avaliações ao longo do tempo com gráfico (rotação cervical, tummy time, dor 0–10…); próxima revisão com lembrete automático no painel; consentimentos RGPD com histórico e revogação; fotos comprimidas e comparação lado a lado. A "Assimetria craniana" é uma parte da ficha, ativada só quando é relevante — o módulo Assimetrias Cranianas mostra apenas esses pacientes. Para ativar num projeto existente, corre **`supabase/migracoes/2026-12-02-pacientes.sql`** (os pacientes que já existiam ficam marcados com acompanhamento de assimetria). `supabase/exemplo-pacientes.sql` cria uma grávida e um adulto fictícios e completa a ficha do bebé de exemplo.
+
+**Fotos**: são reduzidas no próprio dispositivo antes do envio (lado maior 1280 px, WebP — ou JPEG no Safari — normalmente 100–250 KB) e é criada uma miniatura de ~15–40 KB para as galerias. Ficam no armazenamento privado (`plg-photos`), nunca na base de dados, e só são vistas através de links temporários.
+
+**Alerta de utilização**: o painel mostra a percentagem usada da base de dados (500 MB) e do armazenamento de ficheiros (1 GB) do plano gratuito, e um aviso a partir de 70% (vermelho a partir de 90%). Os limites e a percentagem estão em `shared/config.js` (`DB_LIMIT_MB`, `STORAGE_LIMIT_MB`, `USAGE_WARN_PCT`) — ajusta-os se mudares de plano.
+
+**Modelos de texto**: em Definições → Modelos de texto (ou no botão "📋 Modelos" de qualquer campo, que também permite guardar o texto atual como modelo).
+
 **Auditoria**: a base de dados regista automaticamente cada criação, alteração e remoção (quem, quando, o que mudou) e cada abertura de um relatório partilhado. O registo só pode ser lido pelas administradoras e não pode ser alterado nem apagado pela aplicação. Os códigos dos links nunca são guardados por inteiro.
 
 **Partilha com profissionais de saúde**: na ficha do paciente, "Partilhar" → "Profissional de saúde". Escolhe-se o contacto (guardado em Definições), se incluem as notas clínicas, e é obrigatório confirmar o consentimento dos pais. O profissional recebe a versão clínica do relatório (medições detalhadas). Num projeto existente, corre `supabase/migracoes/2026-12-02-auditoria-partilha.sql`.
 
-**Lembretes**: na página inicial, tarefas por tipo (fatura, relatório clínico, contactar, remarcar, outro), ligadas ou não a um paciente, com data planeada, prazo e notas de acompanhamento. Num projeto existente, corre `supabase/migracoes/2026-12-02-lembretes.sql`. Para demonstrar, `supabase/exemplo-lembretes.sql` cria 7 lembretes fictícios (todos os grupos e tipos, com notas) — o próprio ficheiro tem a linha para os apagar.
+**Lembretes**: na página inicial (recolhível — o estado fica guardado no browser), tarefas por tipo (fatura, relatório clínico, contactar, remarcar, revisão, outro), ligadas ou não a um paciente, com data planeada, prazo e notas de acompanhamento. Num projeto existente, corre `supabase/migracoes/2026-12-02-lembretes.sql`. Para demonstrar, `supabase/exemplo-lembretes.sql` cria 7 lembretes fictícios (todos os grupos e tipos, com notas) — o próprio ficheiro tem a linha para os apagar.
 
 **Perfil profissional**: em Gestão → ⚙ Definições preenches o n.º da cédula profissional, que passa a aparecer nos relatórios. Num projeto que já tinha o esquema, corre antes `supabase/migracoes/2026-12-02-perfil-profissional.sql`.
 
 **Paciente de exemplo**: `supabase/exemplo-plagiocefalia.sql` cria um bebé fictício com 4 medições, para testes. Pode ser corrido várias vezes e apagado quando quiseres.
 
-Sem `shared/config.js` preenchido, as Plagiocefalias abrem em modo demonstração e os Vouchers mostram um aviso.
+Sem `shared/config.js` preenchido, as Assimetrias Cranianas abrem em modo demonstração, e os Pacientes e os Vouchers mostram um aviso.
 
 ## Segurança
 
 - Todas as tabelas têm RLS: só utilizadores presentes em `osteo_admins` leem ou escrevem. A chave `anon` é pública por natureza e, sozinha, não dá acesso a nada.
 - O token do GitHub nunca chega ao browser. A Edge Function confirma que quem pede é administradora e só escreve ficheiros em `Vouchers/{clínica}/generated/*.html`.
-- Os pais só acedem ao relatório de plagiocefalia através de um link com token aleatório, validade e possibilidade de revogação. Esse link nunca mostra notas internas, contactos nem fotos.
+- Anamnese, diário clínico, avaliações, consentimentos e fotos têm as mesmas regras (só administradoras) e ficam na auditoria. Nada da ficha clínica aparece nos relatórios partilhados, exceto as medições cranianas e as notas para os pais.
+- Os pais só acedem ao relatório de assimetria craniana através de um link com token aleatório, validade e possibilidade de revogação. Esse link nunca mostra notas internas, contactos nem fotos.

@@ -1,4 +1,4 @@
-/* Configuração comum da área de Gestão (Vouchers + Assimetrias Cranianas).
+/* Configuração comum da área de Gestão (Pacientes, Vouchers e Assimetrias Cranianas).
  * A "anon key" do Supabase é pública por natureza: a segurança vem das
  * regras RLS em supabase/schema.sql (só administradoras leem/escrevem).
  * Com SUPABASE_URL vazio, as Assimetrias Cranianas abrem em MODO DEMONSTRAÇÃO
@@ -15,5 +15,11 @@ window.MGMT_CONFIG = {
   CLINIC_SUBTITLE: 'Osteopata Pediátrica',
   CLINIC_CONTACT: '',      // ex.: 'osteojoana.bistrobit.fyi · 912 345 678'
   SHARE_DAYS_DEFAULT: 90,  // validade por omissão dos links de relatório para os pais
+
+  // Limites do plano do Supabase (gratuito: 500 MB de base de dados, 1 GB de ficheiros).
+  // O painel mostra um alerta a partir de USAGE_WARN_PCT % de utilização.
+  DB_LIMIT_MB: 500,
+  STORAGE_LIMIT_MB: 1024,
+  USAGE_WARN_PCT: 70,
 };
 window.PLG_CONFIG = window.MGMT_CONFIG;

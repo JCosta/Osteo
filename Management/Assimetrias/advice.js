@@ -1,4 +1,4 @@
-/* Plagiocefalias — sugestões de recomendações para casa (rascunho para a terapeuta editar).
+/* Assimetrias Cranianas — sugestões de recomendações para casa (rascunho para a terapeuta editar).
  *
  * Baseado em:
  *  - CNS/AANS, subscrito pela AAP (2016): "Guidelines for the Management of Patients With

@@ -53,7 +53,7 @@
     const attrs = `name="${f.k}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}`;
     let input;
     if (f.type === 'textarea') input = `<textarea ${attrs}>${esc(v)}</textarea>`;
-    else if (f.type === 'select') input = `<select ${attrs}>${f.options.map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${o ? esc(o) : '—'}</option>`).join('')}</select>`;
+    else if (f.type === 'select') input = `<select ${attrs}>${(v && !f.options.includes(v) ? f.options.concat(v) : f.options).map(o => `<option value="${esc(o)}" ${o === v ? 'selected' : ''}>${o ? esc(o) : '—'}</option>`).join('')}</select>`;
     else input = `<input ${attrs} type="${f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}" ${f.type === 'number' ? 'step="any" inputmode="decimal"' : ''} value="${esc(v)}">`;
     return `<label class="f ${f.full ? 'full' : ''}">${esc(f.label)}${input}</label>`;
   }

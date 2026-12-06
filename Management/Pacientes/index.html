@@ -191,7 +191,7 @@ function newPatient(){
       bg.querySelector('#np-save').disabled = true;
       const saved = await PD.savePatient(d);
       closeModal(); toast('Ficha criada');
-      location.href = 'ficha.html?id=' + encodeURIComponent(saved.id) + '#anamnese';
+      location.href = 'ficha.html?id=' + encodeURIComponent(saved.id) + '#dados';
     } catch (e) { bg.querySelector('#np-err').textContent = e.message; bg.querySelector('#np-save').disabled = false; }
   };
 }

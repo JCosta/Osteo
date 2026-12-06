@@ -9,7 +9,7 @@ const S = { p: null, anam: {}, sessions: [], assessments: [], consents: [], phot
 let chart = null;
 
 const TABS = [
-  ['resumo', 'Resumo'], ['dados', 'Dados'], ['anamnese', 'Anamnese'], ['diario', 'Diário clínico'],
+  ['resumo', 'Resumo'], ['dados', 'Dados e anamnese'], ['diario', 'Diário clínico'],
   ['avaliacao', 'Avaliação'], ['assimetria', 'Assimetria craniana'], ['fotos', 'Fotos'], ['consentimentos', 'Consentimentos'],
 ];
 const profile = () => S.p.profile || 'bebe';
@@ -28,12 +28,15 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
   if (!pid) { location.replace('./'); return; }
   try { await loadAll(); }
   catch (e) { $('#main').innerHTML = `<a class="back" href="./">← Pacientes</a><div class="error">Não foi possível abrir a ficha: ${esc(e.message)}</div>`; return; }
-  const h = location.hash.slice(1);
+  const ALIAS = { anamnese: 'dados' };   // links antigos (#anamnese)
+  const h = ALIAS[location.hash.slice(1)] || location.hash.slice(1);
   if (TABS.some(t => t[0] === h)) S.tab = h;
+  if (h !== location.hash.slice(1)) history.replaceState(null, '', '#' + h);
   render();
   window.addEventListener('hashchange', () => {
-    const t = location.hash.slice(1);
-    if (TABS.some(x => x[0] === t) && t !== S.tab) { if (S.dirty && !confirm('Há alterações na anamnese por guardar. Sair sem guardar?')) { history.replaceState(null, '', '#' + S.tab); return; } S.dirty = false; S.tab = t; render(); }
+    const t = ALIAS[location.hash.slice(1)] || location.hash.slice(1);
+    if (t !== location.hash.slice(1)) history.replaceState(null, '', '#' + t);
+    if (TABS.some(x => x[0] === t) && t !== S.tab) { if (S.dirty && !confirm('Há alterações na ficha por guardar. Sair sem guardar?')) { history.replaceState(null, '', '#' + S.tab); return; } S.dirty = false; S.draft = null; S.tab = t; render(); }
   });
 })();
 
@@ -83,7 +86,7 @@ function render() {
   $('#h-review').onclick = () => reviewModal();
   const on = $('.ptab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   if (chart) { chart.destroy(); chart = null; }
-  ({ resumo: tabResumo, dados: tabDados, anamnese: tabAnamnese, diario: tabDiario, avaliacao: tabAvaliacao,
+  ({ resumo: tabResumo, dados: tabDados, diario: tabDiario, avaliacao: tabAvaliacao,
      assimetria: tabAssimetria, fotos: tabFotos, consentimentos: tabConsent })[S.tab]();
 }
 async function refresh(tab) { await loadAll(); if (tab) { S.tab = tab; history.replaceState(null, '', '#' + tab); } render(); }
@@ -124,7 +127,7 @@ function tabResumo() {
       </div>
       <div class="panel"><h3>Estado da ficha</h3>
         <div class="timeline" style="gap:.4rem;font-size:.82rem">
-          <div class="tl" data-go="anamnese" style="cursor:pointer"><div class="ic">${anamFilled ? '✅' : '⬜'}</div><div class="t">Anamnese ${anamFilled ? `(${anamFilled} campos)` : 'por preencher'}</div></div>
+          <div class="tl" data-go="dados" style="cursor:pointer"><div class="ic">${anamFilled ? '✅' : '⬜'}</div><div class="t">Anamnese ${anamFilled ? `(${anamFilled} campos)` : 'por preencher'}</div></div>
           <div class="tl" data-go="consentimentos" style="cursor:pointer"><div class="ic">${missing.length ? '⚠️' : '✅'}</div><div class="t">${missing.length ? 'Consentimentos em falta: ' + missing.map(k => PX.CONSENTS[k].label.toLowerCase()).join(', ') : 'Consentimentos essenciais registados'}</div></div>
           <div class="tl" data-go="avaliacao" style="cursor:pointer"><div class="ic">${lastAssess ? '📊' : '⬜'}</div><div class="t">${lastAssess ? 'Última avaliação a ' + fmtDate(lastAssess.assessed_on) : 'Sem avaliações'}</div></div>
         </div>
@@ -170,50 +173,91 @@ function reviewModal(preset) {
 
 /* ================= dados ================= */
 function tabDados() {
-  const p = S.p, minor = PX.isMinor(profile());
-  $('#tab').innerHTML = `<div class="panel"><div class="panel-head"><h3>Dados do paciente</h3></div>
-    <form id="pd" class="form-grid">
-      <label class="f full">Nome *<input name="name" required value="${esc(p.name)}"></label>
-      <label class="f">Data de nascimento<input name="birth_date" type="date" value="${esc(p.birth_date || '')}" max="${todayISO()}"></label>
-      <label class="f">Perfil<select name="profile">${Object.entries(PX.PROFILES).map(([k, x]) => `<option value="${k}" ${k === profile() ? 'selected' : ''}>${x.icon} ${esc(x.label)}</option>`).join('')}</select></label>
-      <label class="f">Sexo<select name="sex"><option value="">—</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Feminino</option><option value="M" ${p.sex === 'M' ? 'selected' : ''}>Masculino</option></select></label>
-      <label class="f">Clínica habitual<select name="usual_clinic_id">${clinicOptions(p.usual_clinic_id)}</select></label>
-      <label class="f minor">Encarregado(a) de educação<input name="guardian_name" value="${esc(p.guardian_name || '')}"></label>
-      <label class="f minor">Contacto do EE<input name="guardian_contact" value="${esc(p.guardian_contact || '')}"></label>
-      <label class="f">Telefone<input name="phone" type="tel" value="${esc(p.phone || '')}"></label>
-      <label class="f">Email<input name="email" type="email" value="${esc(p.email || '')}"></label>
-      <label class="f">Profissão / escola<input name="occupation" value="${esc(p.occupation || '')}"></label>
-      <label class="f">Encaminhado por<input name="referred_by" value="${esc(p.referred_by || '')}"></label>
-      <label class="f full">Motivo da consulta<textarea name="main_complaint" rows="2">${esc(p.main_complaint || '')}</textarea></label>
-      <label class="f full">Alertas clínicos <small>(aparecem no topo da ficha — ex.: alergias, contraindicações)</small><textarea name="alerts" rows="2">${esc(p.alerts || '')}</textarea></label>
-      <label class="f full">Notas internas <small>(nunca aparecem em relatórios)</small><textarea name="notes" rows="3">${esc(p.notes || '')}</textarea></label>
-      <label class="chk full asym-opt"><input type="checkbox" name="asymmetry_tracking" ${p.asymmetry_tracking ? 'checked' : ''}> Acompanhar assimetria craniana</label>
-      <label class="f asym-diag">Tipo de assimetria<select name="diagnosis">${Object.entries(PLG.DIAGNOSIS).map(([k, l]) => `<option value="${k}" ${k === (p.diagnosis || 'plagiocefalia') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
-      <label class="chk full"><input type="checkbox" name="archived" ${p.archived ? 'checked' : ''}> Alta / arquivar (deixa de aparecer em “Em acompanhamento”)</label>
-    </form>
+  const p = S.p;
+  // rascunho da anamnese: o motivo e o encaminhamento vivem também na ficha do paciente
+  if (!S.draft) S.draft = Object.assign({ motivo: p.main_complaint || '', encaminhado: p.referred_by || '' }, S.anam);
+  const g = (k, v) => esc(v == null ? '' : v);
+  $('#tab').innerHTML = `
+    <div class="toolbar"><p class="hint" style="margin:0;font-size:.8rem;opacity:.75">Perguntas para o perfil <b id="an-prof">${esc(PX.PROFILES[profile()].label)}</b>. Os campos vazios não aparecem em lado nenhum.</p>
+      <label class="chk" style="margin:0"><input type="checkbox" id="an-all" ${S.showAll ? 'checked' : ''}> Mostrar todas as secções</label></div>
+
+    <div class="anam-sec"><h4>Identificação e contactos</h4>
+      <form id="pd" class="form-grid">
+        <label class="f full">Nome *<input name="name" required value="${g('', p.name)}"></label>
+        <label class="f">Data de nascimento<input name="birth_date" type="date" value="${g('', p.birth_date)}" max="${todayISO()}"></label>
+        <label class="f">Perfil<select name="profile">${Object.entries(PX.PROFILES).map(([k, x]) => `<option value="${k}" ${k === profile() ? 'selected' : ''}>${x.icon} ${esc(x.label)}</option>`).join('')}</select></label>
+        <label class="f">Sexo<select name="sex"><option value="">—</option><option value="F" ${p.sex === 'F' ? 'selected' : ''}>Feminino</option><option value="M" ${p.sex === 'M' ? 'selected' : ''}>Masculino</option></select></label>
+        <label class="f">Clínica habitual<select name="usual_clinic_id">${clinicOptions(p.usual_clinic_id)}</select></label>
+        <label class="f minor">Encarregado(a) de educação<input name="guardian_name" value="${g('', p.guardian_name)}"></label>
+        <label class="f minor">Contacto do EE<input name="guardian_contact" value="${g('', p.guardian_contact)}"></label>
+        <label class="f">Telefone<input name="phone" type="tel" value="${g('', p.phone)}"></label>
+        <label class="f">Email<input name="email" type="email" value="${g('', p.email)}"></label>
+        <label class="f">Profissão / escola<input name="occupation" value="${g('', p.occupation)}"></label>
+      </form>
+    </div>
+
+    <form id="an"></form>
+
+    <div class="anam-sec"><h4>Alertas, notas e acompanhamento</h4>
+      <form id="pe" class="form-grid">
+        <label class="f full">Alertas clínicos <small>(aparecem no topo da ficha — ex.: alergias, contraindicações)</small><textarea name="alerts" rows="2">${g('', p.alerts)}</textarea></label>
+        <label class="f full">Notas internas <small>(nunca aparecem em relatórios)</small><textarea name="notes" rows="3">${g('', p.notes)}</textarea></label>
+        <label class="chk full asym-opt"><input type="checkbox" name="asymmetry_tracking" ${p.asymmetry_tracking ? 'checked' : ''}> Acompanhar assimetria craniana</label>
+        <label class="f asym-diag">Tipo de assimetria<select name="diagnosis">${Object.entries(PLG.DIAGNOSIS).map(([k, l]) => `<option value="${k}" ${k === (p.diagnosis || 'plagiocefalia') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <label class="chk full"><input type="checkbox" name="archived" ${p.archived ? 'checked' : ''}> Alta / arquivar (deixa de aparecer em “Em acompanhamento”)</label>
+      </form>
+    </div>
+
+    <div class="save-bar"><span class="st" id="an-st">${S.dirty ? 'Alterações por guardar.' : (Object.keys(S.anam || {}).length ? 'Guardado.' : 'Anamnese ainda não preenchida.')}</span>
+      <button class="btn" id="pd-save">Guardar</button></div>
     <div class="modal-error" id="pd-err"></div>
-    <div class="modal-actions"><button class="btn danger" id="pd-del" style="margin-right:auto">Apagar ficha</button><button class="btn" id="pd-save">Guardar dados</button></div>
-  </div>`;
-  const f = $('#pd');
-  const sync = () => {
-    const pr = f.profile.value, m = PX.isMinor(pr);
-    f.querySelectorAll('.minor').forEach(el => el.classList.toggle('hidden', !m));
-    f.querySelector('.asym-opt').classList.toggle('hidden', !['bebe', 'crianca'].includes(pr) && !f.asymmetry_tracking.checked);
-    f.querySelector('.asym-diag').classList.toggle('hidden', !f.asymmetry_tracking.checked);
+    <div style="text-align:right;margin:1.2rem 0 .4rem"><button class="btn danger sm" id="pd-del">Apagar ficha</button></div>`;
+
+  const f = $('#pd'), fe = $('#pe');
+  const curProfile = () => f.profile.value;
+  const markDirty = () => { S.dirty = true; $('#an-st').textContent = 'Alterações por guardar.'; };
+  const drawAnam = () => {
+    const pr = curProfile();
+    const secs = PX.ANAMNESIS.filter(x => PX.inProfile(x, pr, S.showAll));
+    $('#an').innerHTML = secs.map(x => `<div class="anam-sec"><h4>${esc(x.title)}</h4><div class="form-grid">
+      ${x.fields.filter(fl => PX.inProfile(fl, pr, S.showAll)).map(fl => field(fl, S.draft[fl.k])).join('')}</div></div>`).join('');
+    $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
+    $('#an-prof').textContent = PX.PROFILES[pr].label;
   };
-  f.profile.onchange = sync; f.asymmetry_tracking.onchange = sync;
-  f.birth_date.onchange = () => { if (f.profile.value !== 'gravida') f.profile.value = PX.profileFromBirth(f.birth_date.value); sync(); };
-  sync(); void minor;
+  const keepDraft = () => { if ($('#an').children.length) Object.assign(S.draft, collectAnam()); };
+  const sync = () => {
+    const pr = curProfile(), m = PX.isMinor(pr);
+    f.querySelectorAll('.minor').forEach(el => el.classList.toggle('hidden', !m));
+    fe.querySelector('.asym-opt').classList.toggle('hidden', !['bebe', 'crianca'].includes(pr) && !fe.asymmetry_tracking.checked);
+    fe.querySelector('.asym-diag').classList.toggle('hidden', !fe.asymmetry_tracking.checked);
+  };
+  drawAnam(); sync();
+  ['#pd', '#an', '#pe'].forEach(sel => { $(sel).addEventListener('input', markDirty); $(sel).addEventListener('change', markDirty); });
+  f.profile.onchange = () => { keepDraft(); drawAnam(); sync(); };   // o perfil muda as perguntas na hora
+  fe.asymmetry_tracking.onchange = sync;
+  f.birth_date.onchange = () => { if (f.profile.value !== 'gravida') { const np = PX.profileFromBirth(f.birth_date.value); if (np !== f.profile.value) { f.profile.value = np; keepDraft(); drawAnam(); } } sync(); };
+  $('#an-all').onchange = e => { keepDraft(); S.showAll = e.target.checked; drawAnam(); };
+
   $('#pd-save').onclick = async () => {
-    const d = readForm(f);
-    if (!d.name) { $('#pd-err').textContent = 'Indica o nome.'; return; }
+    const err = $('#pd-err'); err.textContent = '';
+    const d = Object.assign(readForm(f), readForm(fe));
+    if (!d.name) { err.textContent = 'Indica o nome.'; f.name.focus(); return; }
     d.id = p.id;
-    d.asymmetry_tracking = f.asymmetry_tracking.checked; d.archived = f.archived.checked;
+    d.asymmetry_tracking = fe.asymmetry_tracking.checked; d.archived = fe.archived.checked;
     if (!d.asymmetry_tracking) delete d.diagnosis;
-    if (d.asymmetry_tracking && !d.birth_date) { $('#pd-err').textContent = 'Para acompanhar a assimetria craniana é precisa a data de nascimento.'; return; }
+    if (d.asymmetry_tracking && !d.birth_date) { err.textContent = 'Para acompanhar a assimetria craniana é precisa a data de nascimento.'; return; }
+    if (!PX.isMinor(d.profile)) { d.guardian_name = null; d.guardian_contact = null; }
     d.usual_clinic_name = clinicName(d.usual_clinic_id);
-    try { await PD.savePatient(d); toast('Dados guardados'); await refresh(); }
-    catch (e) { $('#pd-err').textContent = e.message; }
+    keepDraft();
+    const data = Object.assign({}, S.draft);
+    Object.keys(data).forEach(k => { if (data[k] === '' || data[k] == null || (typeof data[k] === 'number' && isNaN(data[k]))) delete data[k]; });
+    d.main_complaint = data.motivo || null; d.referred_by = data.encaminhado || null;
+    try {
+      $('#pd-save').disabled = true;
+      await PD.savePatient(d);
+      await PD.saveAnamnesis(pid, data);
+      S.dirty = false; S.draft = null; toast('Ficha guardada'); await refresh('dados');
+    } catch (e) { err.textContent = e.message; $('#pd-save').disabled = false; }
   };
   $('#pd-del').onclick = () => {
     const bg = openModal(`<h3>Apagar ficha</h3><p class="hint">Apaga definitivamente a ficha, anamnese, sessões, avaliações, medições, fotos e consentimentos de <b>${esc(p.name)}</b>. Isto não se pode desfazer — para dar alta, usa antes “Alta / arquivar”.</p>
@@ -223,43 +267,12 @@ function tabDados() {
     bg.querySelector('#del-c').onclick = closeModal;
     bg.querySelector('#del-ok').onclick = async () => {
       if (bg.querySelector('#del-name').value.trim().toLowerCase() !== p.name.trim().toLowerCase()) { bg.querySelector('#del-err').textContent = 'O nome não corresponde.'; return; }
-      try { await PD.deletePatient(p.id); closeModal(); location.replace('./'); } catch (e) { bg.querySelector('#del-err').textContent = e.message; }
+      try { S.dirty = false; await PD.deletePatient(p.id); closeModal(); location.replace('./'); } catch (e) { bg.querySelector('#del-err').textContent = e.message; }
     };
   };
 }
-
-/* ================= anamnese ================= */
-function tabAnamnese() {
-  const secs = PX.ANAMNESIS.filter(s => PX.inProfile(s, profile(), S.showAll));
-  $('#tab').innerHTML = `
-    <div class="toolbar"><p class="hint" style="margin:0;font-size:.8rem;opacity:.75">Perguntas para o perfil <b>${esc(PX.PROFILES[profile()].label)}</b>. Os campos vazios não aparecem em lado nenhum.</p>
-      <label class="chk" style="margin:0"><input type="checkbox" id="an-all" ${S.showAll ? 'checked' : ''}> Mostrar todas as secções</label></div>
-    <form id="an">${secs.map(s => `<div class="anam-sec"><h4>${esc(s.title)}</h4><div class="form-grid">
-      ${s.fields.filter(f => PX.inProfile(f, profile(), S.showAll)).map(f => field(f, S.anam[f.k])).join('')}</div></div>`).join('')}
-    </form>
-    <div class="save-bar"><span class="st" id="an-st">${S.anam && Object.keys(S.anam).length ? 'Guardada.' : 'Ainda não preenchida.'}</span><button class="btn" id="an-save">Guardar anamnese</button></div>`;
-  $('#an-all').onchange = e => {
-    if (S.dirty) { S.anam = Object.assign({}, S.anam, collectAnam()); }
-    S.showAll = e.target.checked; tabAnamnese(); if (S.dirty) $('#an-st').textContent = 'Alterações por guardar.';
-  };
-  $('#an').addEventListener('input', () => { S.dirty = true; $('#an-st').textContent = 'Alterações por guardar.'; });
-  $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
-  $('#an-save').onclick = async () => {
-    const data = Object.assign({}, S.anam, collectAnam());
-    Object.keys(data).forEach(k => { if (data[k] === '' || data[k] == null) delete data[k]; });
-    try {
-      $('#an-save').disabled = true;
-      await PD.saveAnamnesis(pid, data);
-      S.anam = data; S.dirty = false; $('#an-st').textContent = 'Guardada às ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.';
-      // o motivo da consulta passa para a ficha se ainda estiver vazio
-      if (data.motivo && !S.p.main_complaint) { await PD.savePatient({ id: pid, main_complaint: data.motivo }); S.p.main_complaint = data.motivo; }
-      toast('Anamnese guardada');
-    } catch (e) { $('#an-st').textContent = 'Erro: ' + e.message; }
-    finally { $('#an-save').disabled = false; }
-  };
-}
 function collectAnam() {
-  const nums = []; PX.ANAMNESIS.forEach(s => s.fields.forEach(f => { if (f.type === 'number') nums.push(f.k); }));
+  const nums = []; PX.ANAMNESIS.forEach(x => x.fields.forEach(fl => { if (fl.type === 'number') nums.push(fl.k); }));
   return readForm($('#an'), nums);
 }
 

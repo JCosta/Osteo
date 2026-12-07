@@ -10,7 +10,7 @@ insert into public.osteo_anamnesis (patient_id, data)
 select '00000000-0000-4000-8000-00000000e001', jsonb_build_object(
   'motivo', 'Cabeça achatada atrás, mais do lado direito, notada pelos pais desde o 2.º mês.',
   'encaminhado', 'Pediatra assistente', 'gestacao_semanas', 39, 'apresentacao', 'Cefálica',
-  'parto_tipo', 'Ventosa', 'peso_nascer', 3420, 'apgar', '9/10', 'alimentacao', 'Leite materno',
+  'parto_tipo', 'Ventosa', 'peso_nascer', 3420, 'apgar', '9/10', 'alimentacao', 'Materno exclusivo', 'desenv_motor', 'Bom controlo cefálico. Roda preferencialmente para a direita; rola só para um lado.',
   'pref_rotacional', 'Direita', 'torcicolo', 'Não', 'tummy', 'Pouco tempo',
   'rf_febre', 'Ausente', 'rf_neuro', 'Ausente', 'rf_peso', 'Ausente', 'rf_trauma', 'Ausente', 'rf_craneo', 'Ausente')
 where exists (select 1 from public.plg_patients where id = '00000000-0000-4000-8000-00000000e001')

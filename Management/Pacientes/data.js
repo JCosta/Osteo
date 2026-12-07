@@ -67,7 +67,7 @@
     /* ---------- anamnese ---------- */
     async getAnamnesis(pid) {
       const r = must(await sb().from('osteo_anamnesis').select('*').eq('patient_id', pid).maybeSingle());
-      return r ? r.data || {} : {};
+      return global.PX ? global.PX.normalizeAnamnesis(r ? r.data : {}) : (r ? r.data || {} : {});
     },
     async saveAnamnesis(pid, data) { must(await sb().from('osteo_anamnesis').upsert({ patient_id: pid, data }, { onConflict: 'patient_id' })); },
 

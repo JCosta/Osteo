@@ -27,6 +27,17 @@
 
   const YN = ['', 'Sim', 'Não'];
   const SIDE = ['', 'Nenhuma', 'Direita', 'Esquerda'];
+  const MILK = ['', 'Materno exclusivo', 'Artificial (fórmula)', 'Misto (materno + fórmula)',
+    'Fórmula especial (anti-refluxo, hidrolisada, sem lactose…)', 'Leite materno extraído (biberão)', 'Outro'];
+
+  /** Converte respostas gravadas com opções antigas para as atuais. */
+  function normalizeAnamnesis(d) {
+    d = Object.assign({}, d || {});
+    const OLD = { 'Leite materno': 'Materno exclusivo', 'Leite artificial': 'Artificial (fórmula)', 'Misto': 'Misto (materno + fórmula)' };
+    if (OLD[d.alimentacao]) d.alimentacao = OLD[d.alimentacao];
+    if (d.alimentacao === 'Diversificação iniciada') { delete d.alimentacao; if (!d.diversificacao) d.diversificacao = 'Iniciada'; }
+    return d;
+  }
 
   /* ---------------- Anamnese ----------------
    * Cada secção indica os perfis em que aparece ('*' = todos). */
@@ -35,6 +46,8 @@
       { k: 'motivo', label: 'Motivo da consulta', type: 'textarea', full: true },
       { k: 'inicio', label: 'Desde quando?', type: 'text' },
       { k: 'encaminhado', label: 'Encaminhado por', type: 'text', ph: 'ex.: pediatra, fisioterapeuta, amigos' },
+      { k: 'desenv_motor', label: 'Desenvolvimento motor — o que observo', type: 'textarea', full: true, profiles: ['bebe', 'crianca'],
+        ph: 'Capacidades do bebé: controlo da cabeça, rolar, sentar, gatinhar, simetria dos movimentos…' },
       { k: 'expectativas', label: 'Expectativas / objetivos', type: 'textarea', full: true },
     ]},
     { id: 'gestacao_parto', title: 'Gestação e parto', profiles: ['bebe', 'crianca'], fields: [
@@ -48,7 +61,9 @@
       { k: 'neonatal', label: 'Complicações neonatais / internamento', type: 'textarea', full: true },
     ]},
     { id: 'bebe', title: 'Primeiros meses', profiles: ['bebe'], fields: [
-      { k: 'alimentacao', label: 'Alimentação', type: 'select', options: ['', 'Leite materno', 'Misto', 'Leite artificial', 'Diversificação iniciada'] },
+      { k: 'alimentacao', label: 'Tipo de leite', type: 'select', options: MILK },
+      { k: 'leite_notas', label: 'Notas sobre o leite', type: 'text', ph: 'ex.: mama + biberão, marca da fórmula, quantidades' },
+      { k: 'diversificacao', label: 'Diversificação alimentar', type: 'select', options: ['', 'Ainda não', 'Iniciada', 'Completa'] },
       { k: 'dificuldade_mamar', label: 'Dificuldades a mamar / pega', type: 'text' },
       { k: 'pref_rotacional', label: 'Preferência rotacional da cabeça', type: 'select', options: SIDE },
       { k: 'torcicolo', label: 'Torcicolo diagnosticado', type: 'select', options: YN },
@@ -159,5 +174,5 @@
 
   const PHOTO_VIEWS = { topo: 'Vista de topo', frente: 'Frente', costas: 'Costas', perfil_d: 'Perfil direito', perfil_e: 'Perfil esquerdo', outra: 'Outra' };
 
-  global.PX = { PROFILES, profileFromBirth, isMinor, ANAMNESIS, ASSESSMENT, inProfile, SESSION_TYPES, CONSENTS, PHOTO_VIEWS };
+  global.PX = { normalizeAnamnesis, PROFILES, profileFromBirth, isMinor, ANAMNESIS, ASSESSMENT, inProfile, SESSION_TYPES, CONSENTS, PHOTO_VIEWS };
 })(window);

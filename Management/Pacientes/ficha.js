@@ -102,7 +102,7 @@ function consentStatus(type) {
 function tabResumo() {
   const p = S.p;
   const ev = [];
-  S.sessions.forEach(s => ev.push({ d: s.session_date, ic: '🩺', t: `<b>${esc(PX.SESSION_TYPES[s.session_type] || 'Sessão')}</b>${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${s.subjective ? `<br><span style="opacity:.8">${esc(s.subjective.slice(0, 140))}${s.subjective.length > 140 ? '…' : ''}</span>` : ''}`, go: 'diario' }));
+  S.sessions.forEach(s => ev.push({ d: s.session_date, ic: '🩺', t: `<b>${esc(PX.SESSION_TYPES[s.session_type] || 'Sessão')}</b>${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${(s.reason || s.subjective) ? `<br><span style="opacity:.8">${esc((s.reason || s.subjective).slice(0, 140))}${(s.reason || s.subjective).length > 140 ? '…' : ''}</span>` : ''}`, go: 'diario' }));
   S.meas.forEach(m => { const c = PLG.compute(m); ev.push({ d: m.measured_on, ic: '📐', t: `<b>Medição craniana</b>${c.cvai != null ? ` · CVAI ${PLG.fmt(c.cvai, 2)}%` : ''}${c.ci != null ? ` · IC ${PLG.fmt(c.ci)}` : ''}`, go: 'assimetria' }); });
   S.assessments.forEach(a => ev.push({ d: a.assessed_on, ic: '📊', t: '<b>Avaliação</b>' + (a.notes ? ` · ${esc(a.notes.slice(0, 100))}` : ''), go: 'avaliacao' }));
   const byDay = {}; S.photos.forEach(f => { byDay[f.taken_on] = (byDay[f.taken_on] || 0) + 1; });
@@ -174,8 +174,7 @@ function reviewModal(preset) {
 /* ================= dados ================= */
 function tabDados() {
   const p = S.p;
-  // rascunho da anamnese: o motivo e o encaminhamento vivem também na ficha do paciente
-  if (!S.draft) S.draft = Object.assign({ motivo: p.main_complaint || '', encaminhado: p.referred_by || '' }, S.anam);
+  if (!S.draft) S.draft = Object.assign({}, S.anam);
   const g = (k, v) => esc(v == null ? '' : v);
   $('#tab').innerHTML = `
     <div class="toolbar"><p class="hint" style="margin:0;font-size:.8rem;opacity:.75">Perguntas para o perfil <b id="an-prof">${esc(PX.PROFILES[profile()].label)}</b>. Os campos vazios não aparecem em lado nenhum.</p>
@@ -251,7 +250,6 @@ function tabDados() {
     keepDraft();
     const data = Object.assign({}, S.draft);
     Object.keys(data).forEach(k => { if (data[k] === '' || data[k] == null || (typeof data[k] === 'number' && isNaN(data[k]))) delete data[k]; });
-    d.main_complaint = data.motivo || null; d.referred_by = data.encaminhado || null;
     try {
       $('#pd-save').disabled = true;
       await PD.savePatient(d);
@@ -289,7 +287,8 @@ function tabDiario() {
     ${S.sessions.length ? S.sessions.map(s => `<article class="entry ${esc(s.session_type)}">
       <div class="eh"><div><b>${fmtDate(s.session_date, true)}</b><div class="meta">${esc(PX.SESSION_TYPES[s.session_type] || '')}${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${S.p.birth_date ? ' · ' + age(S.p.birth_date, s.session_date) : ''}</div></div>
         <div><button class="icon-btn" data-ed="${esc(s.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(s.id)}" title="Apagar">🗑</button></div></div>
-      <div class="soap">${SOAP.filter(([k]) => s[k]).map(([k, l]) => `<div><span>${esc(l.split(' — ')[0])}</span><p>${esc(s[k])}</p></div>`).join('') || '<div><p style="opacity:.6">Sem notas.</p></div>'}</div>
+      ${PX.SESSION_REASON.some(f => s[f.k]) ? `<div class="soap reason">${PX.SESSION_REASON.filter(f => s[f.k]).map(f => `<div class="${f.full ? 'full' : ''}"><span>${esc(f.label.split(' — ')[0])}</span><p>${esc(s[f.k])}</p></div>`).join('')}</div>` : ''}
+      <div class="soap">${SOAP.filter(([k]) => s[k]).map(([k, l]) => `<div><span>${esc(l.split(' — ')[0])}</span><p>${esc(s[k])}</p></div>`).join('') || (PX.SESSION_REASON.some(f => s[f.k]) ? '' : '<div><p style="opacity:.6">Sem notas.</p></div>')}</div>
     </article>`).join('') : '<div class="empty-box">Sem sessões registadas.</div>'}`;
   $('#d-new').onclick = () => sessionModal();
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => sessionModal(S.sessions.find(x => x.id === b.dataset.ed)));
@@ -301,12 +300,21 @@ function tabDiario() {
 function sessionModal(s) {
   const isNew = !s;
   s = s || { session_date: todayISO(), session_type: S.sessions.length || S.meas.length ? 'seguimento' : 'primeira', clinic_id: S.p.usual_clinic_id || (S.sessions[0] && S.sessions[0].clinic_id) || '' };
+  // primeira sessão: propõe o que já estava escrito (anamnese antiga ou ficha do paciente)
+  const legacy = Object.keys(PX.LEGACY_REASON).filter(k => S.anam && S.anam[k]);
+  if (isNew && !S.sessions.length) {
+    Object.entries(PX.LEGACY_REASON).forEach(([old, k]) => { if (S.anam && S.anam[old]) s[k] = S.anam[old]; });
+    if (!s.reason && S.p.main_complaint) s.reason = S.p.main_complaint;
+    if (!s.referred_by && S.p.referred_by) s.referred_by = S.p.referred_by;
+  }
+  const reasonFields = PX.SESSION_REASON.filter(f => PX.inProfile(f, profile(), false) || s[f.k]);
   const bg = openModal(`<h3>${isNew ? 'Nova sessão' : 'Editar sessão'}</h3>
     <p class="hint">${esc(S.p.name)} — notas clínicas internas (não aparecem nos relatórios dos pais).</p>
     <form id="sf" class="form-grid">
       <label class="f">Data<input type="date" name="session_date" value="${esc(s.session_date)}" required></label>
       <label class="f">Tipo<select name="session_type">${Object.entries(PX.SESSION_TYPES).map(([k, l]) => `<option value="${k}" ${k === s.session_type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label class="f full">Clínica<select name="clinic_id">${clinicOptions(s.clinic_id)}</select></label>
+      <fieldset class="full"><legend>Motivo e encaminhamento</legend><div class="form-grid">${reasonFields.map(f => field(f, s[f.k])).join('')}</div></fieldset>
       ${SOAP.map(([k, l]) => `<label class="f full">${esc(l)}<textarea name="${k}" rows="${k === 'subjective' || k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`).join('')}
       ${isNew ? `<label class="f full">Próxima revisão<select name="review"><option value="">Não marcar agora</option>${[1, 2, 3, 4, 6, 8, 12].map(w => `<option value="${w}">Daqui a ${w} semana${w > 1 ? 's' : ''}</option>`).join('')}</select><small>Cria um lembrete automático no painel.</small></label>` : ''}
     </form>
@@ -321,6 +329,16 @@ function sessionModal(s) {
     try {
       bg.querySelector('#sf-ok').disabled = true;
       await PD.save('osteo_sessions', d);
+      // o motivo da sessão mais recente aparece na lista de pacientes; o primeiro encaminhamento fica na ficha
+      const latest = S.sessions.every(x => x.id === d.id || x.session_date <= d.session_date);
+      const upd = {};
+      if (d.reason && latest && d.reason !== S.p.main_complaint) upd.main_complaint = d.reason;
+      if (d.referred_by && !S.p.referred_by) upd.referred_by = d.referred_by;
+      if (Object.keys(upd).length) await PD.savePatient(Object.assign({ id: pid }, upd));
+      if (isNew && legacy.length) {   // já está na sessão: sai da anamnese
+        const rest = Object.assign({}, S.anam); legacy.forEach(k => delete rest[k]);
+        await PD.saveAnamnesis(pid, rest);
+      }
       if (weeks) await PD.setReview(S.p, addDays(d.session_date, Number(weeks) * 7));
       else if (isNew && S.p.next_review_date && S.p.next_review_date <= d.session_date) await PD.setReview(S.p, null); // a revisão foi feita
       if (d.session_type === 'alta' && !S.p.archived && confirm('Sessão de alta registada. Arquivar a ficha (alta)?')) await PD.savePatient({ id: pid, archived: true });

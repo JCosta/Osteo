@@ -42,14 +42,6 @@
   /* ---------------- Anamnese ----------------
    * Cada secção indica os perfis em que aparece ('*' = todos). */
   const ANAMNESIS = [
-    { id: 'motivo', title: 'Motivo e encaminhamento', profiles: '*', fields: [
-      { k: 'motivo', label: 'Motivo da consulta', type: 'textarea', full: true },
-      { k: 'inicio', label: 'Desde quando?', type: 'text' },
-      { k: 'encaminhado', label: 'Encaminhado por', type: 'text', ph: 'ex.: pediatra, fisioterapeuta, amigos' },
-      { k: 'desenv_motor', label: 'Desenvolvimento motor — o que observo', type: 'textarea', full: true, profiles: ['bebe', 'crianca'],
-        ph: 'Capacidades do bebé: controlo da cabeça, rolar, sentar, gatinhar, simetria dos movimentos…' },
-      { k: 'expectativas', label: 'Expectativas / objetivos', type: 'textarea', full: true },
-    ]},
     { id: 'gestacao_parto', title: 'Gestação e parto', profiles: ['bebe', 'crianca'], fields: [
       { k: 'gestacao_semanas', label: 'Semanas de gestação', type: 'number', min: 20, max: 44 },
       { k: 'gemelar', label: 'Gravidez gemelar', type: 'select', options: YN },
@@ -159,6 +151,18 @@
     ]},
   ];
 
+  /* ---------- Motivo e encaminhamento — registado em CADA sessão ---------- */
+  const SESSION_REASON = [
+    { k: 'reason', label: 'Motivo da consulta', type: 'textarea', full: true },
+    { k: 'onset', label: 'Desde quando?', type: 'text' },
+    { k: 'referred_by', label: 'Encaminhado por', type: 'text', ph: 'ex.: pediatra, fisioterapeuta, amigos' },
+    { k: 'motor_obs', label: 'Desenvolvimento motor — o que observo', type: 'textarea', full: true, profiles: ['bebe', 'crianca'],
+      ph: 'Capacidades do bebé: controlo da cabeça, rolar, sentar, gatinhar, simetria dos movimentos…' },
+    { k: 'expectations', label: 'Expectativas / objetivos', type: 'textarea', full: true },
+  ];
+  /** Chaves antigas da anamnese (antes de o motivo passar para as sessões) → campos da sessão. */
+  const LEGACY_REASON = { motivo: 'reason', inicio: 'onset', encaminhado: 'referred_by', desenv_motor: 'motor_obs', expectativas: 'expectations' };
+
   const inProfile = (item, profile, showAll) =>
     showAll || item.profiles === '*' || !item.profiles || item.profiles.includes(profile);
 
@@ -174,5 +178,5 @@
 
   const PHOTO_VIEWS = { topo: 'Vista de topo', frente: 'Frente', costas: 'Costas', perfil_d: 'Perfil direito', perfil_e: 'Perfil esquerdo', outra: 'Outra' };
 
-  global.PX = { normalizeAnamnesis, PROFILES, profileFromBirth, isMinor, ANAMNESIS, ASSESSMENT, inProfile, SESSION_TYPES, CONSENTS, PHOTO_VIEWS };
+  global.PX = { SESSION_REASON, LEGACY_REASON, normalizeAnamnesis, PROFILES, profileFromBirth, isMinor, ANAMNESIS, ASSESSMENT, inProfile, SESSION_TYPES, CONSENTS, PHOTO_VIEWS };
 })(window);

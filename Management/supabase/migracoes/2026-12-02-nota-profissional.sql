@@ -61,3 +61,6 @@ end; $$;
 
 revoke all on function public.plg_get_report(text) from public;
 grant execute on function public.plg_get_report(text) to anon, authenticated;
+
+-- O Supabase passa a ver logo as colunas novas (evita o erro "Could not find the ... column ... in the schema cache")
+notify pgrst, 'reload schema';

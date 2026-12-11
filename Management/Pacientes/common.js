@@ -63,5 +63,43 @@
     (numericKeys || []).forEach(k => { if (o[k] !== undefined) o[k] = o[k] === '' ? null : Number(String(o[k]).replace(',', '.')); });
     return o;
   }
-  global.PU = { esc, todayISO, addDays, daysBetween, fmtDate, age, reviewBadge, toast, openModal, closeModal, field, readForm };
+  /** Rascunho automático: guarda os campos no dispositivo enquanto se escreve e
+   *  recupera-os ao reabrir o formulário (ex.: página fechada sem guardar).
+   *  forms: um ou vários <form>; key: identifica o registo. Devolve { clear(), restored }. */
+  function autosave(forms, key) {
+    forms = (Array.isArray(forms) ? forms : [forms]).filter(Boolean);
+    const K = 'draft:' + key;
+    const read = () => { try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; } };
+    const snap = () => {
+      const v = {};
+      forms.forEach(f => f.querySelectorAll('input[name],select[name],textarea[name]').forEach(el => {
+        if (el.type === 'file' || el.type === 'hidden') return;
+        v[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+      }));
+      return v;
+    };
+    const initial = JSON.stringify(snap());
+    let restored = false;
+    const saved = read();
+    if (saved && saved.v && JSON.stringify(saved.v) !== initial) {
+      forms.forEach(f => f.querySelectorAll('input[name],select[name],textarea[name]').forEach(el => {
+        if (!(el.name in saved.v) || el.type === 'file' || el.type === 'hidden') return;
+        if (el.type === 'checkbox') el.checked = !!saved.v[el.name];
+        else el.value = saved.v[el.name];
+      }));
+      restored = true;
+      const note = document.createElement('div'); note.className = 'draft-note';
+      note.innerHTML = `↺ Recuperado um rascunho não guardado de ${new Date(saved.at).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}. <button type="button">Descartar rascunho</button>`;
+      forms[0].parentNode.insertBefore(note, forms[0]);
+      note.querySelector('button').onclick = () => { try { localStorage.removeItem(K); } catch (e) { /* ignora */ } note.remove(); forms.forEach(f => f.dispatchEvent(new CustomEvent('draft:discard'))); };
+    }
+    let t = null;
+    const save = () => { clearTimeout(t); t = setTimeout(() => {
+      const v = snap();
+      try { JSON.stringify(v) === initial && !restored ? localStorage.removeItem(K) : localStorage.setItem(K, JSON.stringify({ at: Date.now(), v })); } catch (e) { /* armazenamento cheio */ }
+    }, 400); };
+    forms.forEach(f => { f.addEventListener('input', save); f.addEventListener('change', save); });
+    return { restored, clear() { clearTimeout(t); try { localStorage.removeItem(K); } catch (e) { /* ignora */ } } };
+  }
+  global.PU = { autosave,  esc, todayISO, addDays, daysBetween, fmtDate, age, reviewBadge, toast, openModal, closeModal, field, readForm };
 })(window);

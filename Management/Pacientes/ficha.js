@@ -231,6 +231,9 @@ function tabDados() {
     fe.querySelector('.asym-diag').classList.toggle('hidden', !fe.asymmetry_tracking.checked);
   };
   drawAnam(); sync();
+  const draft = PU.autosave([f, $('#an'), fe], `dados:${pid}`);
+  if (draft.restored) { keepDraft(); sync(); S.dirty = true; $('#an-st').textContent = 'Rascunho recuperado — por guardar.'; }
+  f.addEventListener('draft:discard', () => { S.dirty = false; S.draft = null; tabDados(); });
   ['#pd', '#an', '#pe'].forEach(sel => { $(sel).addEventListener('input', markDirty); $(sel).addEventListener('change', markDirty); });
   f.profile.onchange = () => { keepDraft(); drawAnam(); sync(); };   // o perfil muda as perguntas na hora
   fe.asymmetry_tracking.onchange = sync;
@@ -254,7 +257,7 @@ function tabDados() {
       $('#pd-save').disabled = true;
       await PD.savePatient(d);
       await PD.saveAnamnesis(pid, data);
-      S.dirty = false; S.draft = null; toast('Ficha guardada'); await refresh('dados');
+      draft.clear(); S.dirty = false; S.draft = null; toast('Ficha guardada'); await refresh('dados');
     } catch (e) { err.textContent = e.message; $('#pd-save').disabled = false; }
   };
   $('#pd-del').onclick = () => {
@@ -321,6 +324,7 @@ function sessionModal(s) {
     <div class="modal-error" id="sf-err"></div>
     <div class="modal-actions"><button class="btn ghost" id="sf-c">Cancelar</button><button class="btn" id="sf-ok">Guardar sessão</button></div>`, { wide: true });
   bg.querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
+  const draft = PU.autosave(bg.querySelector('#sf'), `sessao:${pid}:${s.id || 'nova'}`);
   bg.querySelector('#sf-c').onclick = closeModal;
   bg.querySelector('#sf-ok').onclick = async () => {
     const f = bg.querySelector('#sf'), d = readForm(f), weeks = d.review; delete d.review;
@@ -342,7 +346,7 @@ function sessionModal(s) {
       if (weeks) await PD.setReview(S.p, addDays(d.session_date, Number(weeks) * 7));
       else if (isNew && S.p.next_review_date && S.p.next_review_date <= d.session_date) await PD.setReview(S.p, null); // a revisão foi feita
       if (d.session_type === 'alta' && !S.p.archived && confirm('Sessão de alta registada. Arquivar a ficha (alta)?')) await PD.savePatient({ id: pid, archived: true });
-      closeModal(); toast(weeks ? 'Sessão guardada — revisão marcada' : 'Sessão guardada'); await refresh('diario');
+      draft.clear(); closeModal(); toast(weeks ? 'Sessão guardada — revisão marcada' : 'Sessão guardada'); await refresh('diario');
     } catch (e) { bg.querySelector('#sf-err').textContent = e.message; bg.querySelector('#sf-ok').disabled = false; }
   };
 }
@@ -390,13 +394,14 @@ function assessModal(a) {
     </form>
     <div class="modal-error" id="af-err"></div>
     <div class="modal-actions"><button class="btn ghost" id="af-c">Cancelar</button><button class="btn" id="af-ok">Guardar</button></div>`, { wide: true });
+  const draft = PU.autosave(bg.querySelector('#af'), `avaliacao:${pid}:${a.id || 'nova'}`);
   bg.querySelector('#af-c').onclick = closeModal;
   bg.querySelector('#af-ok').onclick = async () => {
     const nums = secs.flatMap(s => s.fields.filter(f => f.type === 'number').map(f => f.k));
     const raw = readForm(bg.querySelector('#af'), nums);
     const data = Object.assign({}, a.data);
     secs.forEach(s => s.fields.forEach(f => { const v = raw[f.k]; if (v === '' || v == null || (typeof v === 'number' && isNaN(v))) delete data[f.k]; else data[f.k] = v; }));
-    try { await PD.save('osteo_assessments', { id: a.id, patient_id: pid, assessed_on: raw.assessed_on || todayISO(), data, notes: raw.notes }); closeModal(); toast('Avaliação guardada'); await refresh('avaliacao'); }
+    try { await PD.save('osteo_assessments', { id: a.id, patient_id: pid, assessed_on: raw.assessed_on || todayISO(), data, notes: raw.notes }); draft.clear(); closeModal(); toast('Avaliação guardada'); await refresh('avaliacao'); }
     catch (e) { bg.querySelector('#af-err').textContent = e.message; }
   };
 }

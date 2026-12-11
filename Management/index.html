@@ -13,6 +13,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="shared/config.js"></script>
 <script src="shared/auth.js"></script>
+<script src="shared/offline.js"></script>
 <script src="shared/tasks.js"></script>
 <link rel="stylesheet" href="shared/tasks.css">
 <style>
@@ -206,7 +207,7 @@
   if (!MGMT.configured){ $('notice').classList.remove('hidden'); showModules(null); return; }
 
   const s = await MGMT.session();
-  if (s && await MGMT.isAdmin()){
+  if (s && await MGMT.isAdmin(s)){
     if (next) return location.replace(next);
     return showModules(s.user.email);
   }

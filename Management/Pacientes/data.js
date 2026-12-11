@@ -29,77 +29,95 @@
   }
   const ext = b => (b.type === 'image/webp' ? 'webp' : 'jpg');
 
+  const now = () => new Date().toISOString();
+  const byDesc = k => (a, b) => String(b[k] || '').localeCompare(String(a[k] || '')) || String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  const clean = row => { const r = {}; Object.keys(row).forEach(k => { r[k] = nn(row[k]); }); return r; };
+  const O = () => global.OFF;
+
   const API = {
     /* ---------- pacientes ---------- */
     async listPatients() {
-      const [p, s, m, t] = await Promise.all([
-        sb().from('plg_patients').select('*').order('name'),
-        sb().from('osteo_sessions').select('patient_id,session_date'),
-        sb().from('plg_measurements').select('patient_id,measured_on'),
-        sb().from('osteo_tasks').select('patient_id,status,kind'),
+      const [patients, sessions, meas] = await Promise.all([
+        O().sync('plg_patients'), O().sync('osteo_sessions').catch(() => O().all('osteo_sessions')),
+        O().sync('plg_measurements').catch(() => O().all('plg_measurements')),
       ]);
-      const patients = must(p), sessions = s.error ? [] : s.data, meas = m.error ? [] : m.data;
       return patients.map(x => {
         const dates = sessions.filter(r => r.patient_id === x.id).map(r => r.session_date)
           .concat(meas.filter(r => r.patient_id === x.id).map(r => r.measured_on)).sort();
-        return Object.assign(x, { last_visit: dates.length ? dates[dates.length - 1] : null, visits: dates.length });
-      });
+        return Object.assign({}, x, { last_visit: dates.length ? dates[dates.length - 1] : null, visits: dates.length });
+      }).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     },
-    async getPatient(id) { return must(await sb().from('plg_patients').select('*').eq('id', id).single()); },
+    async getPatient(id) {
+      const rows = await O().sync('plg_patients', { id });
+      if (!rows.length) throw new Error(navigator.onLine ? 'Ficha não encontrada.' : 'Sem ligação, e esta ficha ainda não foi aberta neste dispositivo.');
+      return Object.assign({}, rows[0]);
+    },
     async savePatient(row) {
       const keys = ['name', 'birth_date', 'profile', 'sex', 'guardian_name', 'guardian_contact', 'phone', 'email', 'occupation',
         'referred_by', 'main_complaint', 'usual_clinic_id', 'usual_clinic_name', 'alerts', 'notes', 'archived', 'asymmetry_tracking', 'diagnosis'];
       const r = {}; keys.forEach(k => { if (k in row) r[k] = nn(row[k]); });
       if ('archived' in row) r.archived = !!row.archived;
       if ('asymmetry_tracking' in row) r.asymmetry_tracking = !!row.asymmetry_tracking;
-      if (row.id) return must(await sb().from('plg_patients').update(r).eq('id', row.id).select().single());
-      return must(await sb().from('plg_patients').insert(r).select().single());
+      if (row.id) { await O().commit([{ t: 'update', table: 'plg_patients', match: { id: row.id }, patch: r }]); return Object.assign({}, O().get('plg_patients', row.id)); }
+      const id = O().uuid();
+      if (r.archived == null) r.archived = false;
+      if (r.asymmetry_tracking == null) r.asymmetry_tracking = false;
+      await O().commit([{ t: 'upsert', table: 'plg_patients', row: Object.assign({ id }, r) }]);
+      return Object.assign({}, O().get('plg_patients', id));
     },
     async deletePatient(id) {
-      const ph = must(await sb().from('osteo_photos').select('path,thumb_path').eq('patient_id', id));
-      const ms = must(await sb().from('plg_measurements').select('photo_path').eq('patient_id', id));
-      const paths = ph.flatMap(x => [x.path, x.thumb_path]).concat(ms.map(x => x.photo_path)).filter(Boolean);
-      if (paths.length) await sb().storage.from(BUCKET).remove(paths);
-      await sb().from('osteo_tasks').delete().eq('patient_id', id).eq('kind', 'revisao').eq('status', 'aberta');
-      must(await sb().from('plg_patients').delete().eq('id', id));
+      const paths = O().all('osteo_photos').filter(x => x.patient_id === id).flatMap(x => [x.path, x.thumb_path])
+        .concat(O().all('plg_measurements').filter(x => x.patient_id === id).map(x => x.photo_path)).filter(Boolean);
+      const ops = [];
+      if (paths.length) ops.push({ t: 'remove', bucket: BUCKET, paths });
+      ops.push({ t: 'delete', table: 'osteo_tasks', match: { patient_id: id, kind: 'revisao', status: 'aberta' } });
+      ops.push({ t: 'delete', table: 'plg_patients', match: { id } });
+      await O().commit(ops);
     },
 
     /* ---------- anamnese ---------- */
     async getAnamnesis(pid) {
-      const r = must(await sb().from('osteo_anamnesis').select('*').eq('patient_id', pid).maybeSingle());
-      return global.PX ? global.PX.normalizeAnamnesis(r ? r.data : {}) : (r ? r.data || {} : {});
+      const rows = await O().sync('osteo_anamnesis', { patient_id: pid });
+      const d = rows[0] ? rows[0].data : {};
+      return global.PX ? global.PX.normalizeAnamnesis(d) : (d || {});
     },
-    async saveAnamnesis(pid, data) { must(await sb().from('osteo_anamnesis').upsert({ patient_id: pid, data }, { onConflict: 'patient_id' })); },
+    async saveAnamnesis(pid, data) { await O().commit([{ t: 'upsert', table: 'osteo_anamnesis', row: { patient_id: pid, data } }]); },
 
-    /* ---------- sessões / avaliações / consentimentos / modelos ---------- */
+    /* ---------- sessões / avaliações / consentimentos ---------- */
     async list(table, pid, order) {
-      let q = sb().from(table).select('*');
-      if (pid) q = q.eq('patient_id', pid);
-      return must(await q.order(order || 'created_at', { ascending: false }));
+      const rows = await O().sync(table, pid ? { patient_id: pid } : null);
+      return rows.map(r => Object.assign({}, r)).sort(byDesc(order || 'created_at'));
     },
     async save(table, row) {
-      const r = Object.assign({}, row); delete r.id; delete r.created_at; delete r.updated_at;
-      Object.keys(r).forEach(k => { r[k] = nn(r[k]); });
-      if (row.id) return must(await sb().from(table).update(r).eq('id', row.id).select().single());
-      return must(await sb().from(table).insert(r).select().single());
+      const r = clean(row); delete r.id; delete r.created_at; delete r.updated_at;
+      if (row.id) { await O().commit([{ t: 'update', table, match: { id: row.id }, patch: r }]); return Object.assign({}, O().get(table, row.id)); }
+      const id = O().uuid();
+      await O().commit([{ t: 'upsert', table, row: Object.assign({ id }, r) }]);
+      const out = O().get(table, id);
+      if (out && !out.created_at) out.created_at = now();     // só para ordenar na cópia local
+      return Object.assign({}, out);
     },
-    async remove(table, id) { must(await sb().from(table).delete().eq('id', id)); },
+    async remove(table, id) { await O().commit([{ t: 'delete', table, match: { id } }]); },
     async measurements(pid) {
-      return must(await sb().from('plg_measurements').select('*').eq('patient_id', pid).order('measured_on'));
+      return (await O().sync('plg_measurements', { patient_id: pid })).map(r => Object.assign({}, r))
+        .sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on)));
     },
 
     /* ---------- próxima revisão → lembrete automático ---------- */
     async setReview(patient, date) {
-      must(await sb().from('plg_patients').update({ next_review_date: date || null }).eq('id', patient.id));
-      const open = must(await sb().from('osteo_tasks').select('*').eq('patient_id', patient.id).eq('kind', 'revisao').eq('status', 'aberta'));
-      if (!date) {   // sem revisão marcada: remove lembretes automáticos em aberto
-        for (const t of open) must(await sb().from('osteo_tasks').delete().eq('id', t.id));
-        return;
+      const tasks = await O().sync('osteo_tasks', { patient_id: patient.id }).catch(() => O().all('osteo_tasks').filter(t => t.patient_id === patient.id));
+      const open = tasks.filter(t => t.kind === 'revisao' && t.status === 'aberta');
+      const ops = [{ t: 'update', table: 'plg_patients', match: { id: patient.id }, patch: { next_review_date: date || null } }];
+      if (!date) open.forEach(t => ops.push({ t: 'delete', table: 'osteo_tasks', match: { id: t.id } }));
+      else {
+        const row = { title: `Revisão — ${patient.name}`, category: 'revisao', kind: 'revisao', patient_id: patient.id,
+                      patient_name: patient.name, planned_date: date, due_date: date };
+        if (open.length) {
+          ops.push({ t: 'update', table: 'osteo_tasks', match: { id: open[0].id }, patch: row });
+          open.slice(1).forEach(t => ops.push({ t: 'delete', table: 'osteo_tasks', match: { id: t.id } }));
+        } else ops.push({ t: 'upsert', table: 'osteo_tasks', row: Object.assign({ id: O().uuid(), status: 'aberta' }, row) });
       }
-      const row = { title: `Revisão — ${patient.name}`, category: 'revisao', kind: 'revisao', patient_id: patient.id,
-                    patient_name: patient.name, planned_date: date, due_date: date };
-      if (open.length) must(await sb().from('osteo_tasks').update(row).eq('id', open[0].id));
-      else must(await sb().from('osteo_tasks').insert(row));
+      await O().commit(ops);
     },
 
     /* ---------- fotos ---------- */
@@ -107,28 +125,41 @@
       const { full, thumb } = await compress(file);
       const base = `${pid}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const path = `${base}.${ext(full)}`, thumb_path = `${base}_t.${ext(thumb)}`;
-      must(await sb().storage.from(BUCKET).upload(path, full, { contentType: full.type, upsert: false }));
-      must(await sb().storage.from(BUCKET).upload(thumb_path, thumb, { contentType: thumb.type, upsert: false }));
-      return must(await sb().from('osteo_photos').insert({
-        patient_id: pid, path, thumb_path, size_bytes: full.size + thumb.size,
-        taken_on: meta.taken_on, view: meta.view || 'topo', notes: nn(meta.notes) }).select().single());
+      const id = O().uuid();
+      await O().commit([
+        { t: 'upload', bucket: BUCKET, path, contentType: full.type },
+        { t: 'upload', bucket: BUCKET, path: thumb_path, contentType: thumb.type },
+        { t: 'upsert', table: 'osteo_photos', row: { id, patient_id: pid, path, thumb_path, size_bytes: full.size + thumb.size,
+          taken_on: meta.taken_on, view: meta.view || 'topo', notes: nn(meta.notes) } },
+      ], { [path]: full, [thumb_path]: thumb });
+      return Object.assign({}, O().get('osteo_photos', id));
     },
     async deletePhoto(ph) {
-      await sb().storage.from(BUCKET).remove([ph.path, ph.thumb_path].filter(Boolean));
-      must(await sb().from('osteo_photos').delete().eq('id', ph.id));
+      await O().commit([
+        { t: 'remove', bucket: BUCKET, paths: [ph.path, ph.thumb_path].filter(Boolean) },
+        { t: 'delete', table: 'osteo_photos', match: { id: ph.id } },
+      ]);
     },
+    /** Links temporários; fotos ainda por enviar aparecem a partir do dispositivo. */
     async signedUrls(paths) {
       const list = [...new Set(paths.filter(Boolean))];
-      if (!list.length) return {};
-      const r = await sb().storage.from(BUCKET).createSignedUrls(list, 900);
-      const out = {}; (r.data || []).forEach(x => { if (x.signedUrl) out[x.path] = x.signedUrl; });
+      const out = {};
+      await Promise.all(list.map(async p => { const u = await O().blobUrl(p); if (u) out[p] = u; }));
+      const rest = list.filter(p => !out[p]);
+      if (rest.length && navigator.onLine) {
+        try {
+          const r = await sb().storage.from(BUCKET).createSignedUrls(rest, 900);
+          (r.data || []).forEach(x => { if (x.signedUrl) out[x.path] = x.signedUrl; });
+        } catch (e) { /* sem ligação: ficam sem pré-visualização */ }
+      }
       return out;
     },
 
     /* ---------- configuração ---------- */
     async clinics() {
-      const r = await sb().from('osteo_config').select('value').eq('key', 'vouchers').maybeSingle();
-      return ((r.data && r.data.value && r.data.value.clinics) || []).map(c => ({ id: c.id, name: c.name }))
+      const rows = await O().sync('osteo_config', { key: 'vouchers' });
+      const v = rows[0] && rows[0].value;
+      return ((v && v.clinics) || []).map(c => ({ id: c.id, name: c.name }))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     },
     async usage() { return must(await sb().rpc('osteo_usage')); },

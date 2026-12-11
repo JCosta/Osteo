@@ -15,9 +15,11 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
+<script src="../shared/offline.js"></script>
 <script src="calc.js"></script>
 <script src="advice.js"></script>
 <script src="../shared/templates.js"></script>
+<script src="../Pacientes/common.js"></script>
 <script src="db.js"></script>
 </head>
 <body>
@@ -409,6 +411,7 @@ function measurementModal(m){
       </div>
     </form>`);
   const form = bg.querySelector('#mf');
+  const draft = (window.PU && !db.isDemo) ? PU.autosave(form, `medicao:${current.id}:${m.id || 'nova'}`) : { clear(){} };
   if (window.MGMT_TPL) { MGMT_TPL.attach(form.querySelector('[name=notes_parents]'), 'pais'); MGMT_TPL.attach(form.querySelector('[name=notes_internal]'), 'sessao'); }
   const curBox = bg.querySelector('#mf-photo-cur');
   async function renderCurPhoto(){
@@ -486,7 +489,7 @@ function measurementModal(m){
       const cl = clinics.find(c => c.id === data.clinic_id);
       data.clinic_name = data.clinic_id ? (cl ? cl.name : (m.clinic_name || data.clinic_id)) : '';
       await db.saveMeasurement(Object.assign({}, data, { id: m.id, patient_id: current.id, photo_path: path }));
-      closeModal(); toast('Medição guardada'); await refreshCurrent();
+      draft.clear(); closeModal(); toast('Medição guardada'); await refreshCurrent();
     } catch(err){ bg.querySelector('#mf-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Guardar medição'; }
   };
 }

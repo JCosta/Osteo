@@ -96,3 +96,6 @@
 .entry .soap.reason{ background:#F5F8F2; border-radius:10px; padding:.55rem .7rem; }
 .entry .soap .full{ grid-column:1/-1; }
 fieldset.full{ grid-column:1/-1; }
+
+.draft-note{ background:#FFF3E3; border:1px solid #F0D3A6; color:#7a4a17; border-radius:10px; padding:.45rem .7rem; font-size:.78rem; margin:0 0 .7rem; }
+.draft-note button{ background:none; border:none; color:inherit; text-decoration:underline; cursor:pointer; font:inherit; padding:0 0 0 .3rem; }

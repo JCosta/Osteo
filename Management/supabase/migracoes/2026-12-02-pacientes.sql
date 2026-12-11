@@ -172,3 +172,6 @@ begin
 end; $$;
 revoke all on function public.osteo_usage() from public, anon;
 grant execute on function public.osteo_usage() to authenticated;
+
+-- O Supabase passa a ver logo as colunas novas (evita o erro "Could not find the ... column ... in the schema cache")
+notify pgrst, 'reload schema';

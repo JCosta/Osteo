@@ -739,3 +739,6 @@ grant execute on function public.osteo_is_admin() to authenticated;
 --  4) Edge Function "osteo-publish-voucher" (publica o ficheiro HTML do vale no
 --     GitHub Pages sem o token sair do servidor) — ver LEIA-ME.md.
 -- =====================================================================
+
+-- O Supabase passa a ver logo as colunas e tabelas novas
+notify pgrst, 'reload schema';

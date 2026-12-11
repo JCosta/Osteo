@@ -29,3 +29,6 @@ with primeira as (
 update public.osteo_anamnesis a
    set data = a.data - 'motivo' - 'inicio' - 'encaminhado' - 'desenv_motor' - 'expectativas'
  where a.patient_id in (select patient_id from mov);
+
+-- O Supabase passa a ver logo as colunas novas (evita o erro "Could not find the ... column ... in the schema cache")
+notify pgrst, 'reload schema';

@@ -13,6 +13,7 @@ Management/
 ├── sw.js                      Service worker: as páginas da gestão abrem sem rede
 ├── Pacientes/
 │   ├── index.html             Lista de pacientes (todos os perfis), filtros, revisões a marcar
+│   ├── resumo.html            Página pública do resumo da consulta para os pais (link com token)
 │   ├── ficha.html / ficha.js  Ficha clínica: resumo, dados, anamnese, diário, avaliação, assimetria, fotos, consentimentos
 │   ├── forms.js               Perfis e perguntas da anamnese / avaliação (acrescentar campos aqui, sem migrações)
 │   └── data.js, common.js     Acesso ao Supabase e compressão de fotos no browser
@@ -65,6 +66,10 @@ O plano gratuito do Supabase só permite 2 projetos ativos, por isso este sistem
 8. **Limpeza**: revoga o token antigo que usavas no browser. As páginas novas já o apagam do armazenamento local do browser.
 
 **Pacientes (ficha clínica)**: um registo para todos os pacientes — bebés, crianças, adolescentes, grávidas/pós-parto e adultos. O perfil é sugerido pela data de nascimento e define as perguntas da anamnese e da avaliação. A ficha tem: resumo com linha do tempo; dados e anamnese por perfil (o que não muda de consulta para consulta); diário clínico por sessão, com o motivo e encaminhamento de cada consulta (motivo, desde quando, encaminhado por, desenvolvimento motor observado, expectativas) e as notas da sessão (subjetivo, objetivo, tratamento, resposta, plano); avaliações ao longo do tempo com gráfico (rotação cervical, tummy time, dor 0–10…); próxima revisão com lembrete automático no painel; consentimentos RGPD com histórico e revogação; fotos comprimidas e comparação lado a lado. A "Assimetria craniana" é uma parte da ficha, ativada só quando é relevante — o módulo Assimetrias Cranianas mostra apenas esses pacientes. Para ativar num projeto existente, corre **`supabase/migracoes/2026-12-02-pacientes.sql`** (os pacientes que já existiam ficam marcados com acompanhamento de assimetria) e depois **`2026-12-10-motivo-por-sessao.sql`** (passa o motivo já escrito na anamnese para a primeira sessão de cada paciente). `supabase/exemplo-pacientes.sql` cria uma grávida e um adulto fictícios e completa a ficha do bebé de exemplo.
+
+**Idade corrigida (prematuros)**: quando a anamnese indica menos de 37 semanas de gestação, a plataforma mostra, até aos 2 anos, a idade corrigida ao lado da idade real (contada a partir das 40 semanas) — no cabeçalho da ficha, na lista de pacientes, nas sessões, avaliações, fotos e nas Assimetrias Cranianas — e a etiqueta "Prematuro · N semanas".
+
+**Resumo da consulta para os pais**: em cada sessão do Diário clínico, **📨 Enviar aos pais** prepara um resumo com as indicações para casa (vem do "Plano"), os sinais de alerta (texto sugerido por perfil, editável) e, se marcada, a próxima consulta. Confirma-se o consentimento (vem marcado se estiver registado na ficha), escolhe-se a validade e é criado um link privado para enviar por WhatsApp ou email. Os pais veem só esse texto — nunca as notas clínicas — numa página com o cabeçalho da Joana, que podem guardar em PDF. Cada envio guarda uma cópia do texto enviado; a sessão mostra quando foi enviado, quantas vezes foi aberto, e permite copiar ou revogar o link. Criar o link precisa de ligação. Num projeto existente, corre **`supabase/migracoes/2026-12-14-resumo-pais.sql`**.
 
 **Fotos**: são reduzidas no próprio dispositivo antes do envio (lado maior 1280 px, WebP — ou JPEG no Safari — normalmente 100–250 KB) e é criada uma miniatura de ~15–40 KB para as galerias. Ficam no armazenamento privado (`plg-photos`), nunca na base de dados, e só são vistas através de links temporários.
 

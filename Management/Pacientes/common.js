@@ -10,7 +10,21 @@
     const d = new Date(String(iso).slice(0, 10) + 'T12:00:00Z');
     return d.toLocaleDateString('pt-PT', long ? { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'UTC' } : { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
   };
-  function age(birth, at) {
+  /** Prematuros (< 37 semanas): data a partir da qual se conta a idade corrigida (40 semanas). */
+  function correctedBirth(birth, gaWeeks) {
+    const ga = Number(gaWeeks);
+    if (!birth || !ga || ga < 20 || ga >= 37) return null;
+    return addDays(birth, Math.round((40 - ga) * 7));
+  }
+  /** Idade; num prematuro, até aos 2 anos, junta a idade corrigida. */
+  function age(birth, at, gaWeeks) {
+    const base = ageRaw(birth, at);
+    const cb = correctedBirth(birth, gaWeeks);
+    if (!base || !cb || daysBetween(birth, at || todayISO()) > 730) return base;
+    const c = daysBetween(cb, at || todayISO());
+    return `${base} · corrigida ${c < 0 ? 'antes do termo' : ageRaw(cb, at)}`;
+  }
+  function ageRaw(birth, at) {
     if (!birth) return '';
     const days = daysBetween(birth, at || todayISO());
     if (days < 0) return '';
@@ -101,5 +115,5 @@
     forms.forEach(f => { f.addEventListener('input', save); f.addEventListener('change', save); });
     return { restored, clear() { clearTimeout(t); try { localStorage.removeItem(K); } catch (e) { /* ignora */ } } };
   }
-  global.PU = { autosave,  esc, todayISO, addDays, daysBetween, fmtDate, age, reviewBadge, toast, openModal, closeModal, field, readForm };
+  global.PU = { autosave, correctedBirth,  esc, todayISO, addDays, daysBetween, fmtDate, age, reviewBadge, toast, openModal, closeModal, field, readForm };
 })(window);

@@ -39,7 +39,14 @@
   const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / DAY);
   const ageMonths = (birth, on) => daysBetween(birth, on) / 30.4375;
 
-  function formatAge(birth, on) {
+  /** Idade; num prematuro (< 37 semanas), até aos 2 anos, junta a idade corrigida (contada às 40 semanas). */
+  function formatAge(birth, on, gaWeeks) {
+    const base = formatAgeRaw(birth, on), ga = Number(gaWeeks);
+    if (!ga || ga < 20 || ga >= 37 || daysBetween(birth, on) > 730) return base;
+    const cb = new Date(parseDate(birth).getTime() + Math.round((40 - ga) * 7) * 864e5).toISOString().slice(0, 10);
+    return daysBetween(cb, on) < 0 ? `${base} · corrigida: antes do termo` : `${base} · corrigida ${formatAgeRaw(cb, on)}`;
+  }
+  function formatAgeRaw(birth, on) {
     const days = daysBetween(birth, on);
     if (days < 0) return '—';
     if (days < 31) return `${Math.floor(days / 7)} sem.`;
@@ -105,7 +112,7 @@
       .sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on)))
       .map(m => Object.assign({}, m, compute(m), {
         ageMonths: ageMonths(patient.birth_date, m.measured_on),
-        ageLabel: formatAge(patient.birth_date, m.measured_on),
+        ageLabel: formatAge(patient.birth_date, m.measured_on, patient.gestation_weeks),
       }));
     rows.forEach((r, i) => {
       const prev = rows[i - 1];
@@ -226,7 +233,7 @@
           legend: { display: false, position: 'bottom', labels: { boxWidth: 14, font: { size: 11 }, color: '#33452F' } },
           tooltip: {
             callbacks: {
-              title: items => { const p = items[0].raw; return `${formatDate(p.date)} · ${formatAge(patient.birth_date, p.date)}`; },
+              title: items => { const p = items[0].raw; return `${formatDate(p.date)} · ${formatAge(patient.birth_date, p.date, patient.gestation_weeks)}`; },
               label: item => `${item.dataset.label}: ${fmt(item.raw.y, isCvai ? 2 : 1)}`,
             },
           },

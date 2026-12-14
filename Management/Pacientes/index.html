@@ -139,7 +139,7 @@ function render(){
     return `<article class="ptc" data-id="${esc(p.id)}" tabindex="0">
       <div class="top"><div class="av">${pr.icon}</div><div style="min-width:0">
         <div class="nm">${esc(p.name)}</div>
-        <div class="mt">${esc(pr.label)}${p.birth_date ? ' · ' + age(p.birth_date) : ''}${p.usual_clinic_name ? ' · ' + esc(p.usual_clinic_name) : ''}</div></div></div>
+        <div class="mt">${esc(pr.label)}${p.birth_date ? ' · ' + age(p.birth_date, null, p.gestation_weeks) : ''}${p.usual_clinic_name ? ' · ' + esc(p.usual_clinic_name) : ''}</div></div></div>
       ${complaint ? `<div class="mc">${esc(complaint)}</div>` : ''}
       <div style="display:flex;gap:.3rem;flex-wrap:wrap">
         ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}

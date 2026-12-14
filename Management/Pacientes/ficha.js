@@ -13,6 +13,7 @@ const TABS = [
   ['avaliacao', 'Avaliação'], ['assimetria', 'Assimetria craniana'], ['fotos', 'Fotos'], ['consentimentos', 'Consentimentos'],
 ];
 const profile = () => S.p.profile || 'bebe';
+const ga = () => (S.anam && S.anam.gestacao_semanas) || null;   // semanas de gestação (anamnese) → idade corrigida
 const showAsym = () => S.p.asymmetry_tracking || ['bebe', 'crianca'].includes(profile());
 const clinicName = id => { const c = S.clinics.find(x => x.id === id); return c ? c.name : null; };
 const clinicOptions = sel => `<option value="">—</option>` + S.clinics.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -41,13 +42,13 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 })();
 
 async function loadAll() {
-  const [p, anam, sessions, assessments, consents, photos, meas, clinics] = await Promise.all([
+  const [p, anam, sessions, assessments, consents, photos, meas, clinics, pshares] = await Promise.all([
     PD.getPatient(pid), PD.getAnamnesis(pid),
     PD.list('osteo_sessions', pid, 'session_date'), PD.list('osteo_assessments', pid, 'assessed_on'),
     PD.list('osteo_consents', pid, 'granted_on'), PD.list('osteo_photos', pid, 'taken_on'),
-    PD.measurements(pid), PD.clinics().catch(() => []),
+    PD.measurements(pid), PD.clinics().catch(() => []), PD.list('osteo_session_shares', pid, 'created_at').catch(() => []),
   ]);
-  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics });
+  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics, pshares });
   document.title = `${p.name} · Ficha`;
 }
 
@@ -64,9 +65,10 @@ function render() {
       <div class="av">${pr.icon}</div>
       <div style="min-width:0">
         <h2>${esc(p.name)}</h2>
-        <div class="sub">${esc(pr.label)}${p.birth_date ? ` · ${age(p.birth_date)} (${fmtDate(p.birth_date)})` : ''}${p.guardian_name && PX.isMinor(profile()) ? ` · EE: ${esc(p.guardian_name)}` : ''}${contact ? ` · ${esc(contact)}` : ''}</div>
+        <div class="sub">${esc(pr.label)}${p.birth_date ? ` · ${age(p.birth_date, null, ga())} (${fmtDate(p.birth_date)})` : ''}${p.guardian_name && PX.isMinor(profile()) ? ` · EE: ${esc(p.guardian_name)}` : ''}${contact ? ` · ${esc(contact)}` : ''}</div>
         <div class="tags">
           ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
+          ${PU.correctedBirth(p.birth_date, ga()) ? `<span class="tag prem" title="Marcos e avaliações lidos pela idade corrigida até aos 2 anos">Prematuro · ${esc(ga())} semanas</span>` : ''}
           ${p.usual_clinic_name ? `<span class="tag">📍 ${esc(p.usual_clinic_name)}</span>` : ''}
           ${p.archived ? '<span class="tag">Alta / arquivado</span>' : ''}
           ${reviewBadge(p.next_review_date)}
@@ -288,18 +290,108 @@ const SOAP = [
 function tabDiario() {
   $('#tab').innerHTML = `<div class="toolbar"><h3 style="margin:0">Diário clínico</h3><button class="btn" id="d-new">＋ Nova sessão</button></div>
     ${S.sessions.length ? S.sessions.map(s => `<article class="entry ${esc(s.session_type)}">
-      <div class="eh"><div><b>${fmtDate(s.session_date, true)}</b><div class="meta">${esc(PX.SESSION_TYPES[s.session_type] || '')}${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${S.p.birth_date ? ' · ' + age(S.p.birth_date, s.session_date) : ''}</div></div>
-        <div><button class="icon-btn" data-ed="${esc(s.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(s.id)}" title="Apagar">🗑</button></div></div>
+      <div class="eh"><div><b>${fmtDate(s.session_date, true)}</b><div class="meta">${esc(PX.SESSION_TYPES[s.session_type] || '')}${s.clinic_name ? ' · ' + esc(s.clinic_name) : ''}${S.p.birth_date ? ' · ' + age(S.p.birth_date, s.session_date, ga()) : ''}</div></div>
+        <div style="display:flex;gap:.3rem;align-items:center"><button class="btn ghost sm" data-par="${esc(s.id)}" title="Enviar aos pais um resumo com as indicações para casa">📨 ${PX.isMinor(profile()) ? 'Enviar aos pais' : 'Enviar resumo'}</button><button class="icon-btn" data-ed="${esc(s.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(s.id)}" title="Apagar">🗑</button></div></div>
       ${PX.SESSION_REASON.some(f => s[f.k]) ? `<div class="soap reason">${PX.SESSION_REASON.filter(f => s[f.k]).map(f => `<div class="${f.full ? 'full' : ''}"><span>${esc(f.label.split(' — ')[0])}</span><p>${esc(s[f.k])}</p></div>`).join('')}</div>` : ''}
       <div class="soap">${SOAP.filter(([k]) => s[k]).map(([k, l]) => `<div><span>${esc(l.split(' — ')[0])}</span><p>${esc(s[k])}</p></div>`).join('') || (PX.SESSION_REASON.some(f => s[f.k]) ? '' : '<div><p style="opacity:.6">Sem notas.</p></div>')}</div>
+      ${sentLine(s)}
     </article>`).join('') : '<div class="empty-box">Sem sessões registadas.</div>'}`;
   $('#d-new').onclick = () => sessionModal();
+  document.querySelectorAll('[data-par]').forEach(b => b.onclick = () => parentModal(S.sessions.find(x => x.id === b.dataset.par)));
+  document.querySelectorAll('[data-revp]').forEach(b => b.onclick = async () => {
+    if (!confirm('Revogar este link? Os pais deixam de conseguir abrir o resumo.')) return;
+    try { await PD.revokeParentSummary(b.dataset.revp); toast('Link revogado'); await refresh('diario'); } catch (e) { alert(e.message); }
+  });
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => sessionModal(S.sessions.find(x => x.id === b.dataset.ed)));
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     if (!confirm('Apagar este registo de sessão?')) return;
     try { await PD.remove('osteo_sessions', b.dataset.dl); toast('Sessão apagada'); await refresh(); } catch (e) { alert(e.message); }
   });
 }
+/* ================= resumo da consulta para os pais ================= */
+function sentLine(s) {
+  const list = (S.pshares || []).filter(x => x.session_id === s.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  if (!list.length) return '';
+  const now = new Date().toISOString();
+  return `<div class="sent">${list.map(x => {
+    const state = x.revoked ? 'revogado' : (x.expires_at && x.expires_at < now) ? 'expirado' : x.expires_at ? 'válido até ' + fmtDate(x.expires_at) : 'sem validade';
+    const views = x.view_count ? `aberto ${x.view_count}× (último ${fmtDate(x.last_viewed_at)})` : 'ainda não aberto';
+    const active = !x.revoked && !(x.expires_at && x.expires_at < now);
+    return `<div>📨 Resumo enviado ${fmtDate(x.created_at)} · ${views} · ${state}${active ? ` · <button class="linkbtn" data-copyp="${esc(x.token)}">copiar link</button> · <button class="linkbtn danger" data-revp="${esc(x.token)}">revogar</button>` : ''}</div>`;
+  }).join('')}</div>`;
+}
+function defaultWarnings() {
+  const p = profile();
+  if (p === 'bebe' || p === 'crianca') return 'Contacte o pediatra ou o SNS 24 (808 24 24 24) se notar febre, vómitos repetidos, recusa em comer, sonolência fora do habitual, choro que não acalma ou dificuldade em respirar. Numa emergência, ligue 112.';
+  if (p === 'gravida') return 'Contacte o obstetra ou vá à urgência se tiver perdas de sangue ou de líquido, contrações regulares antes do tempo, dor de cabeça forte, alterações da visão ou se sentir o bebé a mexer-se menos. Numa emergência, ligue 112.';
+  return 'Contacte o seu médico se a dor aumentar muito ou não aliviar em repouso, ou se surgir perda de força, formigueiro persistente, febre ou alterações no controlo da urina. Numa emergência, ligue 112.';
+}
+function hasConsent() { return ['relatorios_pais', 'comunicacoes'].some(k => consentStatus(k).key === 'ok'); }
+function parentModal(s) {
+  const minor = PX.isMinor(profile());
+  const who = minor ? 'os pais' : 'o paciente';
+  const consented = hasConsent();
+  const today = todayISO();
+  const review = S.p.next_review_date && S.p.next_review_date >= today ? S.p.next_review_date : null;
+  const bg = openModal(`<h3>📨 Resumo da consulta para ${who}</h3>
+    <p class="hint">${esc(S.p.name)} · ${fmtDate(s.session_date, true)}. ${minor ? 'Os pais recebem' : 'O paciente recebe'} um link privado só com o que está abaixo — nada das notas clínicas.</p>
+    <form id="pf" class="form-grid">
+      <label class="f full">Indicações para casa<textarea name="summary" rows="6" required>${esc(s.parent_summary || s.plan || '')}</textarea></label>
+      <label class="f full">Sinais de alerta <small>(texto sugerido — revê antes de enviar)</small><textarea name="warnings" rows="3">${esc(s.parent_warnings || defaultWarnings())}</textarea></label>
+      ${review ? `<label class="chk full"><input type="checkbox" name="review" checked> Incluir a próxima consulta: ${fmtDate(review, true)}</label>` : ''}
+      <label class="f">Validade do link<select name="days"><option value="30">30 dias</option><option value="90" selected>90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="0">Sem validade</option></select></label>
+      <label class="chk full">${consented ? `<input type="checkbox" name="consent" checked> Autorizado na ficha (envio de relatórios / comunicações)` : `<input type="checkbox" name="consent"> ${minor ? 'Os pais autorizaram' : 'O paciente autorizou'} receber este resumo <small>(não há consentimento registado na ficha)</small>`}</label>
+    </form>
+    <div class="modal-error" id="pf-err"></div>
+    <div id="pf-res"></div>
+    <div class="modal-actions" id="pf-acts"><button class="btn ghost" id="pf-c">Cancelar</button><button class="btn" id="pf-ok">Criar link</button></div>`, { wide: true });
+  const f = bg.querySelector('#pf');
+  MGMT_TPL.attach(f.summary, 'pais'); MGMT_TPL.attach(f.warnings, 'pais');
+  const draft = PU.autosave(f, `resumo:${pid}:${s.id}`);
+  bg.querySelector('#pf-c').onclick = closeModal;
+  bg.querySelector('#pf-ok').onclick = async () => {
+    const err = bg.querySelector('#pf-err'); err.textContent = '';
+    const summary = f.summary.value.trim();
+    if (!summary) { err.textContent = 'Escreve as indicações para casa.'; return; }
+    if (!f.consent.checked) { err.textContent = `Confirma que ${who} ${minor ? 'autorizaram' : 'autorizou'} receber o resumo.`; return; }
+    try {
+      bg.querySelector('#pf-ok').disabled = true;
+      const share = await PD.createParentSummary(s, { summary, warnings: f.warnings.value.trim(), consent: true,
+        next_review_date: f.review && f.review.checked ? review : null, days: Number(f.days.value) });
+      draft.clear();
+      showParentResult(bg, share, s);
+    } catch (e) { err.textContent = e.message; bg.querySelector('#pf-ok').disabled = false; }
+  };
+}
+function waNumber(n) { const d = String(n || '').replace(/\D/g, ''); return /^9\d{8}$/.test(d) ? '351' + d : d; }
+function showParentResult(bg, share, s) {
+  const url = PD.parentLink(share.token), minor = PX.isMinor(profile());
+  const first = (minor ? (S.p.guardian_name || '') : S.p.name).trim().split(/\s+/)[0] || '';
+  const kid = S.p.name.trim().split(/\s+/)[0];
+  const msg = minor
+    ? `Olá${first ? ' ' + first : ''}! Aqui fica o resumo da consulta d${S.p.sex === 'F' ? 'a' : S.p.sex === 'M' ? 'o' : 'e'} ${kid} de ${fmtDate(s.session_date, true)}, com as indicações para casa: ${url}`
+    : `Olá${first ? ' ' + first : ''}! Aqui fica o resumo da consulta de ${fmtDate(s.session_date, true)}, com as indicações para casa: ${url}`;
+  const num = waNumber(minor ? (S.p.guardian_contact || S.p.phone) : S.p.phone);
+  const subj = `Resumo da consulta de ${fmtDate(s.session_date, true)}`;
+  bg.querySelector('#pf').classList.add('hidden');
+  bg.querySelector('#pf-res').innerHTML = `<div class="share-ok"><b>Link criado.</b> Envia-o por onde preferires:
+    <input class="linkbox" readonly value="${esc(url)}">
+    <div class="row-btns">
+      <a class="btn wa sm" target="_blank" rel="noopener" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}">WhatsApp${num ? '' : ' (escolher contacto)'}</a>
+      <a class="btn sm" href="mailto:${esc(S.p.email || '')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(msg)}">✉️ Email</a>
+      <button class="btn ghost sm" id="pf-copy" type="button">Copiar link</button>
+      <a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(url)}">Pré-visualizar</a>
+    </div></div>`;
+  bg.querySelector('#pf-acts').innerHTML = '<button class="btn" id="pf-done">Fechar</button>';
+  bg.querySelector('#pf-copy').onclick = () => copyText(url);
+  bg.querySelector('#pf-done').onclick = async () => { closeModal(); await refresh('diario'); };
+}
+function copyText(t) {
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Link copiado'))
+    .catch(() => { prompt('Copia o link:', t); });
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-copyp]'); if (b) copyText(PD.parentLink(b.dataset.copyp)); });
+
 function sessionModal(s) {
   const isNew = !s;
   s = s || { session_date: todayISO(), session_type: S.sessions.length || S.meas.length ? 'seguimento' : 'primeira', clinic_id: S.p.usual_clinic_id || (S.sessions[0] && S.sessions[0].clinic_id) || '' };
@@ -361,7 +453,7 @@ function tabAvaliacao() {
   $('#tab').innerHTML = `<div class="toolbar"><h3 style="margin:0">Avaliação ao longo do tempo</h3><button class="btn" id="a-new">＋ Nova avaliação</button></div>
     ${used.length && rows.length > 1 ? `<div class="panel"><h3>Evolução</h3><div class="chart-box"><canvas id="a-chart"></canvas></div><p class="chart-note">Valores registados em cada avaliação (sem previsões).</p></div>` : ''}
     ${S.assessments.length ? S.assessments.map(a => `<article class="entry">
-      <div class="eh"><div><b>${fmtDate(a.assessed_on, true)}</b>${S.p.birth_date ? `<div class="meta">${age(S.p.birth_date, a.assessed_on)}</div>` : ''}</div>
+      <div class="eh"><div><b>${fmtDate(a.assessed_on, true)}</b>${S.p.birth_date ? `<div class="meta">${age(S.p.birth_date, a.assessed_on, ga())}</div>` : ''}</div>
       <div><button class="icon-btn" data-ed="${esc(a.id)}" title="Editar">✏️</button><button class="icon-btn" data-dl="${esc(a.id)}" title="Apagar">🗑</button></div></div>
       <div class="metrics">${PX.ASSESSMENT.flatMap(s => s.fields).filter(f => a.data && a.data[f.k] != null && a.data[f.k] !== '').map(f => `<div class="metric"><span>${esc(f.label)}</span>${esc(a.data[f.k])}</div>`).join('')}</div>
       ${a.notes ? `<p style="font-size:.82rem;margin:.6rem 0 0;white-space:pre-line">${esc(a.notes)}</p>` : ''}
@@ -431,7 +523,7 @@ function tabAssimetria() {
       <div class="card center"><div class="num">${rows.length}</div><div class="lbl">Medições</div><div class="sub">última ${fmtDate(last.measured_on)}</div></div>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Data</th><th>Idade</th><th>CVAI</th><th>IC</th><th>Clínica</th></tr></thead><tbody>
-      ${rows.slice().reverse().map(r => `<tr><td>${fmtDate(r.measured_on)}</td><td>${p.birth_date ? age(p.birth_date, r.measured_on) : ''}</td><td>${PLG.fmt(r.cvai, 2)}% ${badge(r.cvaiClass)}</td><td>${PLG.fmt(r.ci)} ${badge(r.ciClass)}</td><td>${esc(r.clinic_name || '')}</td></tr>`).join('')}
+      ${rows.slice().reverse().map(r => `<tr><td>${fmtDate(r.measured_on)}</td><td>${p.birth_date ? age(p.birth_date, r.measured_on, ga()) : ''}</td><td>${PLG.fmt(r.cvai, 2)}% ${badge(r.cvaiClass)}</td><td>${PLG.fmt(r.ci)} ${badge(r.ciClass)}</td><td>${esc(r.clinic_name || '')}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="empty-box">Ainda sem medições. Regista a primeira no módulo de Assimetrias Cranianas.</div>'}
   </div>`;
 }
@@ -490,7 +582,7 @@ async function photoModal(x) {
 async function compareModal(pair) {
   const urls = await PD.signedUrls(pair.map(x => x.path));
   const bg = openModal(`<h3>Comparação</h3><p class="hint">${daysBetween(pair[0].date, pair[1].date)} dias entre as duas fotos.</p>
-    <div class="compare">${pair.map(x => `<figure><img src="${esc(urls[x.path] || '')}" alt=""><figcaption>${fmtDate(x.date, true)}${S.p.birth_date ? ' · ' + age(S.p.birth_date, x.date) : ''}<br>${esc(PX.PHOTO_VIEWS[x.view] || '')}</figcaption></figure>`).join('')}</div>
+    <div class="compare">${pair.map(x => `<figure><img src="${esc(urls[x.path] || '')}" alt=""><figcaption>${fmtDate(x.date, true)}${S.p.birth_date ? ' · ' + age(S.p.birth_date, x.date, ga()) : ''}<br>${esc(PX.PHOTO_VIEWS[x.view] || '')}</figcaption></figure>`).join('')}</div>
     <div class="modal-actions"><button class="btn ghost" id="cm-c">Fechar</button></div>`, { wide: true });
   bg.querySelector('#cm-c').onclick = closeModal;
 }

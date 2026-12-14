@@ -14,9 +14,9 @@
 (function (global) {
   'use strict';
   const DB_NAME = 'osteo-offline', DB_VER = 1;
-  const PK = { osteo_anamnesis: 'patient_id', osteo_config: 'key' };
+  const PK = { osteo_anamnesis: 'patient_id', osteo_config: 'key', osteo_session_shares: 'token' };
   const pkOf = t => PK[t] || 'id';
-  const CHILD_TABLES = ['osteo_anamnesis', 'osteo_sessions', 'osteo_assessments', 'osteo_consents', 'osteo_photos', 'plg_measurements'];
+  const CHILD_TABLES = ['osteo_session_shares', 'osteo_anamnesis', 'osteo_sessions', 'osteo_assessments', 'osteo_consents', 'osteo_photos', 'plg_measurements'];
   const sb = () => global.MGMT && global.MGMT.sb;
 
   /* ---------------- IndexedDB ---------------- */
@@ -262,7 +262,7 @@
     pill.onclick = togglePanel; document.body.appendChild(pill);
   }
   const LABEL = { plg_patients: 'ficha do paciente', osteo_sessions: 'sessão', osteo_anamnesis: 'anamnese', osteo_assessments: 'avaliação',
-    osteo_consents: 'consentimento', osteo_photos: 'foto', plg_measurements: 'medição craniana', osteo_tasks: 'lembrete' };
+    osteo_consents: 'consentimento', osteo_photos: 'foto', plg_measurements: 'medição craniana', osteo_tasks: 'lembrete', osteo_session_shares: 'resumo para os pais' };
   const describe = op => op.t === 'upload' ? 'envio de foto' : op.t === 'remove' ? 'remoção de ficheiro'
     : `${op.t === 'delete' ? 'apagar' : op.t === 'update' ? 'alterar' : 'gravar'} ${LABEL[op.table] || op.table}`;
   function render(state) {

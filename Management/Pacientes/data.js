@@ -37,14 +37,16 @@
   const API = {
     /* ---------- pacientes ---------- */
     async listPatients() {
-      const [patients, sessions, meas] = await Promise.all([
+      const [patients, sessions, meas, anam] = await Promise.all([
         O().sync('plg_patients'), O().sync('osteo_sessions').catch(() => O().all('osteo_sessions')),
         O().sync('plg_measurements').catch(() => O().all('plg_measurements')),
+        O().sync('osteo_anamnesis').catch(() => O().all('osteo_anamnesis')),
       ]);
+      const gaOf = id => { const a = anam.find(r => r.patient_id === id); return a && a.data ? a.data.gestacao_semanas || null : null; };
       return patients.map(x => {
         const dates = sessions.filter(r => r.patient_id === x.id).map(r => r.session_date)
           .concat(meas.filter(r => r.patient_id === x.id).map(r => r.measured_on)).sort();
-        return Object.assign({}, x, { last_visit: dates.length ? dates[dates.length - 1] : null, visits: dates.length });
+        return Object.assign({}, x, { last_visit: dates.length ? dates[dates.length - 1] : null, visits: dates.length, gestation_weeks: gaOf(x.id) });
       }).sort((a, b) => a.name.localeCompare(b.name, 'pt'));
     },
     async getPatient(id) {
@@ -154,6 +156,22 @@
       }
       return out;
     },
+
+    /* ---------- resumo da consulta para os pais ---------- */
+    /** Cria o link (precisa de rede: tem de existir no servidor antes de chegar aos pais). */
+    async createParentSummary(session, opt) {
+      if (!navigator.onLine) throw new Error('Sem ligação: o link para os pais só pode ser criado com rede. O texto fica guardado como rascunho: volta a abrir este formulário quando houver ligação.');
+      const row = { session_id: session.id, patient_id: session.patient_id, summary: opt.summary, warnings: nn(opt.warnings),
+        next_review_date: opt.next_review_date || null, consent_confirmed: !!opt.consent,
+        expires_at: opt.days ? new Date(Date.now() + opt.days * 864e5).toISOString() : null };
+      const share = must(await sb().from('osteo_session_shares').insert(row).select().single());
+      await O().commit([{ t: 'update', table: 'osteo_sessions', match: { id: session.id },
+        patch: { parent_summary: opt.summary, parent_warnings: nn(opt.warnings), parent_sent_at: new Date().toISOString() } }]);
+      await O().sync('osteo_session_shares', { patient_id: session.patient_id }).catch(() => {});
+      return share;
+    },
+    async revokeParentSummary(token) { await O().commit([{ t: 'update', table: 'osteo_session_shares', match: { token }, patch: { revoked: true } }]); },
+    parentLink(token) { return new URL('resumo.html?t=' + encodeURIComponent(token), global.location.href).href; },
 
     /* ---------- configuração ---------- */
     async clinics() {

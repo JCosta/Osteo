@@ -30,15 +30,19 @@
       // Leituras e gravações passam pela cópia local + fila (shared/offline.js): com Wi-Fi instável nada se perde.
       async listPatients() {
         // só pacientes com acompanhamento de assimetria craniana ativo (os restantes vivem só em Pacientes)
-        const [patients, ms] = await Promise.all([OFF.sync('plg_patients', { asymmetry_tracking: true }), OFF.sync('plg_measurements')]);
+        const [patients, ms, anam] = await Promise.all([OFF.sync('plg_patients', { asymmetry_tracking: true }), OFF.sync('plg_measurements'),
+          OFF.sync('osteo_anamnesis').catch(() => OFF.all('osteo_anamnesis'))]);
+        const gaOf = id => { const a = anam.find(r => r.patient_id === id); return a && a.data ? a.data.gestacao_semanas || null : null; };
         const byDate = (a, b) => String(a.measured_on).localeCompare(String(b.measured_on));
-        return patients.map(p => Object.assign({}, p, { measurements: ms.filter(m => m.patient_id === p.id).sort(byDate) }))
+        return patients.map(p => Object.assign({}, p, { gestation_weeks: gaOf(p.id), measurements: ms.filter(m => m.patient_id === p.id).sort(byDate) }))
           .sort((a, b) => a.name.localeCompare(b.name, 'pt'));
       },
       async getPatient(id) {
         const rows = await OFF.sync('plg_patients', { id });
         if (!rows.length) throw new Error(navigator.onLine ? 'Paciente não encontrado.' : 'Sem ligação, e esta ficha ainda não foi aberta neste dispositivo.');
         const p = Object.assign({}, rows[0]);
+        const an = await OFF.sync('osteo_anamnesis', { patient_id: id }).catch(() => []);
+        p.gestation_weeks = an[0] && an[0].data ? an[0].data.gestacao_semanas || null : null;
         p.measurements = (await OFF.sync('plg_measurements', { patient_id: id })).map(m => Object.assign({}, m))
           .sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on)));
         return p;

@@ -170,7 +170,7 @@
         <div class="seg" role="tablist">${[['proximos', 'Próximos dias'], ['semana', 'Semana'], ['dia', 'Dia']].map(([k, l]) => `<button data-v="${k}" class="${S.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>
         <div class="nav"><button data-n="-1" aria-label="Anterior">‹</button><button data-n="0">Hoje</button><button data-n="1" aria-label="Seguinte">›</button><span class="range">${esc(title)}</span></div>
         <div class="sp"><label class="chk"><input type="checkbox" id="blk" ${S.blocks ? 'checked' : ''}> Bloqueios</label>
-          <button class="btn ghost sm" id="rf">↻ Atualizar</button><a class="btn ghost sm" href="${esc(BUK)}" target="_blank" rel="noopener">Abrir na BUK ↗</a>
+          <button class="btn ghost sm" id="rf">↻ Atualizar</button><a class="btn-buk" href="${esc(BUK)}" target="_blank" rel="noopener" title="Abrir a agenda na buk.pt (nova janela)"><img src="https://www.google.com/s2/favicons?domain=buk.pt&amp;sz=64" alt="" width="18" height="18" onerror="this.remove()">Abrir na BUK ↗</a>
           ${S.data ? `<span class="upd">atualizado às ${new Date(S.data.fetchedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>` : ''}</div></div>${body}`;
     root.querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.view = b.dataset.v; localStorage.setItem('mgmt-ag-view', S.view); load(); });
     root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {

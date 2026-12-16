@@ -4,7 +4,7 @@
  * - Bibliotecas e tipos de letra externos (endereços com versão): cópia guardada.
  * - Pedidos ao Supabase nunca passam por aqui (são tratados por shared/offline.js).
  */
-const VERSION = 'osteo-gestao-v8';
+const VERSION = 'osteo-gestao-v9';
 const CORE = [
   './', 'index.html',
   'shared/config.js', 'shared/auth.js', 'shared/offline.js', 'shared/tasks.js', 'shared/tasks.css', 'shared/templates.js', 'shared/theme.css', 'shared/brand.js', 'shared/monitor.js', 'shared/feedback.js', 'shared/passa.js', 'shared/columns.js', 'shared/agenda.js', 'Agenda/', 'shared/list.css', 'NotasClinicas/', 'shared/admin.css',

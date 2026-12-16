@@ -47,6 +47,11 @@
   .pw-row{ display:flex; gap:.4rem; } .pw-row input{ flex:1; }
   .note{ font-size:.76rem; color:var(--muted); line-height:1.5; }
   .role-h{ display:flex; flex-direction:column; gap:.25rem; align-items:center; }
+  .tabs .cnt{ display:inline-block; min-width:1.2rem; padding:0 .35rem; border-radius:999px; background:#C9773D; color:#fff; font-size:.7rem; margin-left:.25rem; }
+  .rq{ display:flex; gap:1rem; align-items:flex-start; border:1px solid var(--line); border-radius:12px; padding:.8rem .95rem; margin-bottom:.55rem; font-size:.86rem; }
+  .rq-b{ flex:1; min-width:0; } .rq-m{ font-size:.74rem; color:var(--muted); margin-top:.25rem; }
+  .rq-r{ margin-top:.4rem; background:#F7F9F8; border-radius:8px; padding:.45rem .6rem; font-style:italic; overflow-wrap:anywhere; }
+  .rq-a{ display:flex; flex-direction:column; gap:.35rem; } @media(max-width:560px){ .rq{ flex-direction:column; } .rq-a{ flex-direction:row; } }
   .role-h .linkbtn{ background:none; border:none; padding:0; font:inherit; font-size:.68rem; color:var(--sage); text-decoration:underline; cursor:pointer; }
 </style>
 <link rel="stylesheet" href="../shared/theme.css">
@@ -91,28 +96,34 @@
   const roleLv = (r, k) => (r && r.perms && r.perms[k]) || 'none';
   const eff = (m, k) => (m.overrides && m.overrides[k]) || roleLv(roleOf(m), k);
   const lvSel = (val, attrs, mod, extraCls) => {
-    const opts = mod.readOnly ? ['none', 'read'] : ['none', 'read', 'write'];
-    return `<select class="lv ${val} ${extraCls || ''}" ${attrs} aria-label="${esc(mod.group + ' · ' + mod.label)}">${opts.map(o => `<option value="${o}" ${o === val ? 'selected' : ''}>${o === 'none' ? '— ' : o === 'read' ? '👁 ' : '✎ '}${LV[o]}</option>`).join('')}</select>`;
+    const opts = mod.readOnly ? ['none', 'read'] : mod.yesNo ? ['none', 'write'] : ['none', 'read', 'write'];
+    if (mod.yesNo && val === 'read') val = 'none';
+    const lab = o => mod.yesNo ? (o === 'write' ? '✓ Sim' : '— Não') : `${o === 'none' ? '— ' : o === 'read' ? '👁 ' : '✎ '}${LV[o]}`;
+    return `<select class="lv ${val} ${extraCls || ''}" ${attrs} aria-label="${esc(mod.group + ' · ' + mod.label)}">${opts.map(o => `<option value="${o}" ${o === val ? 'selected' : ''}>${lab(o)}</option>`).join('')}</select>`;
   };
 
   async function load() {
-    const [r, m] = await Promise.all([
+    const [r, m, q] = await Promise.all([
       sb.from('osteo_roles').select('*').order('name'),
       sb.from('osteo_members').select('*').order('display_name'),
+      sb.from('osteo_share_requests').select('*').order('created_at', { ascending: false }).limit(200),
     ]);
     if (r.error || m.error) throw (r.error || m.error);
-    S.roles = r.data; S.members = m.data;
+    S.roles = r.data; S.members = m.data; S.reqs = q.error ? null : q.data;
     try { S.info = (await fn({ action: 'list' })).users || {}; } catch (e) { S.info = null; S.fnErr = e.message; }
   }
 
   function render() {
     root.innerHTML = `
       <div class="tabs" role="tablist">
-        ${[['matriz', 'Matriz de acessos'], ['pessoas', 'Pessoas'], ['perfis', 'Perfis']].map(([k, l]) => `<button role="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+        ${[['matriz', 'Matriz de acessos'], ['pessoas', 'Pessoas'], ['perfis', 'Perfis'], ['pedidos', 'Pedidos de partilha']].map(([k, l]) => {
+          const n = k === 'pedidos' && S.reqs ? S.reqs.filter(x => x.status === 'pendente').length : 0;
+          return `<button role="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}${n ? ` <span class="cnt">${n}</span>` : ''}</button>`; }).join('')}
       </div>
       <div id="tabc"></div>`;
     root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); render(); });
-    ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab] ? ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab]() : renderMatrix();
+    const V = { matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles, pedidos: renderRequests };
+    (V[S.tab] || renderMatrix)();
   }
 
   const scopeSel = m => `<select class="lv scope ${m.patient_scope === 'todos' ? 'read' : 'none'}" data-su="${m.user_id}" aria-label="Pacientes visíveis para ${esc(m.display_name || m.email)}">
@@ -242,6 +253,41 @@
       const { error } = await sb.from('osteo_roles').update({ perms }).eq('id', r.id);
       if (error) { toast(MGMT.friendly(error)); sel.disabled = false; return; }
       r.perms = perms; toast(`Perfil “${r.name}” atualizado (${used(r.id)} pessoa${used(r.id) === 1 ? '' : 's'})`); renderRoles();
+    });
+  }
+
+  /* ---------- pedidos de partilha de fichas ---------- */
+  function renderRequests() {
+    const fmtD = d => d ? new Date(d + (d.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('pt-PT') : '';
+    const L = { read: '👁 só ver', write: '✎ ver e editar' }, ST = { pendente: 'Pendente', aprovado: 'Aprovado', recusado: 'Recusado', cancelado: 'Cancelado' };
+    if (S.reqs === null) { $('#tabc').innerHTML = '<div class="msg err">Falta correr a migração <code>supabase/migracoes/2026-12-16-partilha-fichas.sql</code>.</div>'; return; }
+    const pend = S.reqs.filter(x => x.status === 'pendente'), past = S.reqs.filter(x => x.status !== 'pendente').slice(0, 30);
+    const card = (x, act) => `<div class="rq" data-id="${x.id}"><div class="rq-b">
+        <b>${esc(x.requested_by_name || '—')}</b> pede para partilhar <b>${esc(x.patient_name || 'um paciente')}</b> com <b>${esc(x.user_name || '—')}</b>
+        <div class="rq-m">${L[x.level]}${x.expires_at ? ' · até ' + fmtD(x.expires_at) : ' · sem data de fim'} · ${fmt(x.created_at)}${act ? '' : ` · <span class="tag ${x.status === 'aprovado' ? '' : 'off'}">${ST[x.status]}</span>${x.decision_note ? ' — ' + esc(x.decision_note) : ''}`}</div>
+        <div class="rq-r">“${esc(x.reason)}”</div><div class="rq-m">✓ Confirmou que os pais/paciente autorizaram a partilha</div></div>
+        ${act ? `<div class="rq-a"><button class="btn sm" data-ok>Aprovar</button><button class="btn ghost sm" data-no>Recusar</button></div>` : ''}</div>`;
+    $('#tabc').innerHTML = `<section class="panel"><h2>Pedidos de partilha</h2>
+      <p class="sub">Quem não tem a permissão “Partilhar fichas de pacientes” pode pedir-te. Ao aprovar, a ficha fica partilhada nas condições pedidas (podes retirar depois, no Resumo da ficha).</p>
+      ${pend.length ? pend.map(x => card(x, true)).join('') : '<div class="msg" style="padding:1.2rem">Sem pedidos pendentes.</div>'}
+      ${past.length ? `<h2 style="margin-top:1.4rem;font-size:.95rem">Decididos</h2>${past.map(x => card(x, false)).join('')}` : ''}</section>`;
+    $('#tabc').querySelectorAll('.rq [data-ok], .rq [data-no]').forEach(b => b.onclick = async () => {
+      const x = S.reqs.find(r => r.id === b.closest('.rq').dataset.id), ok = b.hasAttribute('data-ok');
+      try {
+        let note = null;
+        if (ok) {
+          const { error } = await sb.from('osteo_patient_shares').upsert({ patient_id: x.patient_id, user_id: x.user_id, level: x.level, expires_at: x.expires_at,
+            consent_confirmed: true, note: `Pedido de ${x.requested_by_name || 'colega'}: ${x.reason}`.slice(0, 500), created_by: MGMT.access.uid }, { onConflict: 'patient_id,user_id' });
+          if (error) throw error;
+        } else {
+          note = prompt('Motivo da recusa (quem pediu vê esta resposta):', '');
+          if (note === null) return;
+        }
+        const patch = { status: ok ? 'aprovado' : 'recusado', decided_by: MGMT.access.uid, decided_at: new Date().toISOString(), decision_note: note || null };
+        const { error } = await sb.from('osteo_share_requests').update(patch).eq('id', x.id);
+        if (error) throw error;
+        Object.assign(x, patch); toast(ok ? `Partilhado: ${x.patient_name} com ${x.user_name}` : 'Pedido recusado'); window.dispatchEvent(new Event('mgmt:pp')); render();
+      } catch (e) { toast(MGMT.friendly(e)); }
     });
   }
 

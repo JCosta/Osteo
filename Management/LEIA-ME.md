@@ -10,7 +10,7 @@ Management/
 ├── shared/theme.css           Tema (cores e tipo de letra Plus Jakarta Sans) — carregado por último em todas as páginas
 ├── shared/brand.js            Barra de topo (logótipo, Feedback, Sair) e menu lateral recolhível com todas as áreas
 ├── shared/monitor.js          Monitorização de erros (Sentry), opcional e desligada por omissão
-├── shared/passa.js            Acesso às notas de passa-palavra (osteo_referrals)
+├── shared/passa.js            Acesso às Notas Clínicas (osteo_referrals) e às partilhas de fichas
 ├── shared/feedback.js         Botão 💬 Feedback na barra de topo (envia para a página Feedback/)
 ├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
 ├── shared/templates.js        Botão "📋 Modelos" (textos reutilizáveis) por cima dos campos de texto
@@ -30,7 +30,8 @@ Management/
 ├── Definicoes/               Perfil profissional (cédula), contactos profissionais e modelos de texto
 ├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
 ├── Utilizadores/             Só a administradora: pessoas, perfis e matriz de acessos (leitura/escrita por módulo)
-├── PassaPalavra/             Notas sobre pacientes entre a equipa (encaminhamento clínico / recado para a receção)
+├── NotasClinicas/            Notas Clínicas: notas sobre pacientes entre a equipa (encaminhamento clínico / recado para a receção)
+├── PassaPalavra/             só redirecionamento (nome antigo das Notas Clínicas)
 ├── Feedback/                 Erros, melhorias e dúvidas da homologação (cada pessoa vê os seus; a equipa técnica trata todos)
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
@@ -171,9 +172,9 @@ Cada paciente (e cada lembrete) tem um **responsável** (`owner_id`): quem o cri
 - Só a administradora muda o responsável de um paciente (ou no SQL Editor).
 - A cópia offline do browser é de uma pessoa: se outra pessoa entrar no mesmo browser, a cópia anterior é apagada.
 
-## 🗣️ Passa-palavra
+## 📝 Notas Clínicas
 
-Notas sobre um paciente para outra pessoa da plataforma — botão **🗣️ Passa-palavra** no topo da ficha. Dois tipos:
+Notas sobre um paciente para outra pessoa da plataforma — botão **📝 Nota clínica** no topo da ficha. (Chamavam-se “Passa-palavra”; o endereço antigo redireciona.) Dois tipos:
 
 | | 🩺 Encaminhamento clínico | 📋 Nota administrativa |
 |---|---|---|
@@ -183,7 +184,21 @@ Notas sobre um paciente para outra pessoa da plataforma — botão **🗣️ Pas
 | Autorização | obrigatório confirmar que os pais autorizaram a partilha | não pede (a base de dados recusa campos clínicos neste tipo) |
 
 - Quem recebe vê **só a nota**, nunca a ficha. O menu mostra quantas notas estão por ler.
-- Página **Passa-palavra**: *Recebidas* e *Enviadas*. Quem recebe pode **responder** (a resposta aparece no Resumo da ficha de quem enviou), **arquivar** e, num encaminhamento clínico, **criar uma ficha sua** com o nome, a data de nascimento e o contacto (fica ligada à nota; a ficha de quem enviou continua só dela).
+- Página **Notas Clínicas**: *Recebidas* e *Enviadas*. Quem recebe pode **responder** (a resposta aparece no Resumo da ficha de quem enviou), **arquivar** e, num encaminhamento clínico, **criar uma ficha sua** com o nome, a data de nascimento e o contacto (fica ligada à nota; a ficha de quem enviou continua só dela).
 - Quem envia pode anular a nota enquanto não for lida. Depois de enviada, ninguém muda o destinatário nem o paciente; quem recebe não altera o que foi escrito.
 - Precisa de rede (não entra na fila offline). Tudo fica na Auditoria.
 - Migração: `supabase/migracoes/2026-12-16-passa-palavra.sql`.
+
+## 👥 Partilha de fichas
+
+Como “Partilhar” no Jira: na ficha, botão **👥 Partilhar** (e painel *Partilhado com* no Resumo).
+
+- **Com quem / como:** uma pessoa concreta da plataforma; **👁 só ver** ou **✎ ver e editar**; opcionalmente **até** uma data (depois disso deixa de ver sozinha). Exige confirmar que os pais/paciente autorizaram. Retira-se no ✕ do painel; quem recebeu também pode sair.
+- **Quem pode partilhar:** a administradora, sempre; as outras pessoas só com a permissão **“Partilhar fichas de pacientes” = ✓ Sim** (Utilizadores → Perfis ou exceção na Matriz) e só fichas de que são responsáveis. Uma ficha partilhada contigo não se volta a partilhar.
+- **Sem permissão:** o botão abre *“Partilhar precisa de autorização”* e permite **enviar um pedido à administradora** (com quem, nível, até quando e porquê). A administradora vê o número de pedidos no menu (Utilizadores) e decide em **Utilizadores → Pedidos de partilha**: *Aprovar* cria a partilha; *Recusar* pede o motivo, que quem pediu vê na ficha.
+- **Quem recebe:** vê a ficha na lista com 👥 *nome de quem partilhou · só ver/editar* e, dentro da ficha, a etiqueta *Partilhada contigo*. Continua limitado pelos módulos do seu perfil. Em “só ver”, tudo fica só de leitura.
+- Regras na base de dados (`osteo_patient_shares`, `osteo_share_requests`, funções `osteo_patient_visible` / `osteo_patient_writable` / `osteo_can_share`). Tudo fica na Auditoria. Migração: `supabase/migracoes/2026-12-16-partilha-fichas.sql`.
+
+## Dados de exemplo
+
+Os scripts `supabase/exemplo-*.sql` criam pacientes e lembretes fictícios com ids reservados (`00000000-0000-4000-8000-…`). Em **Pacientes** e nos **Lembretes** do painel ficam **escondidos por omissão**; um filtro (*Sem exemplos* / *Com exemplos* / *Só exemplos*) mostra-os quando for preciso, e a escolha fica lembrada neste dispositivo. Para os apagar de vez, ver o fim de cada script de exemplo.

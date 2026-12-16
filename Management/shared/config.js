@@ -21,5 +21,11 @@ window.MGMT_CONFIG = {
   DB_LIMIT_MB: 500,
   STORAGE_LIMIT_MB: 1024,
   USAGE_WARN_PCT: 70,
+
+  // Monitorização de erros (opcional). Vazio = desligada. Ver "Monitorização" no LEIA-ME.
+  // Cria a organização na região UE (sentry.io → Data Storage Location: EU) e cola aqui o DSN
+  // do projeto (Browser JavaScript). O DSN é público por natureza, como a chave acima.
+  SENTRY_DSN: '',
+  SENTRY_ENV: 'producao',
 };
 window.PLG_CONFIG = window.MGMT_CONFIG;

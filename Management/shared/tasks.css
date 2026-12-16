@@ -2,19 +2,19 @@
 .tasks{ background:var(--paper); border-radius:20px; padding:1.3rem 1.4rem 1.1rem; box-shadow:var(--shadow); margin-bottom:1.4rem; }
 @media(max-width:680px){ .tasks{ padding:1.1rem 1rem .9rem; border-radius:16px; } }
 .tk-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; margin-bottom:.9rem; }
-.tk-head h2{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.3rem; margin:0; }
+.tk-head h2{ font-family:var(--font-head); color:var(--sage); font-weight:600; font-size:1.3rem; margin:0; }
 .tk-sum{ font-size:.8rem; opacity:.8; margin-top:.2rem; }
 .tk-sum .late{ color:#C0604A; } .tk-sum .today{ color:#B8772F; }
 .tk-filters select, .tk-add select, .tk-add input, .tk-f input, .tk-f select, .tk-note-add textarea{
   padding:.55rem .75rem; border:1px solid var(--sky); border-radius:10px; background:var(--cream);
-  font-family:'Inter',sans-serif; font-size:.85rem; color:var(--sage-dk); min-width:0; }
+  font-family:var(--font-body); font-size:.85rem; color:var(--sage-dk); min-width:0; }
 .tk-add{ display:grid; grid-template-columns:190px 190px 1fr 150px auto; gap:.5rem; margin-bottom:1rem; }
 @media(max-width:900px){ .tk-add{ grid-template-columns:1fr 1fr; } .tk-add [name=title]{ grid-column:1/-1; order:-1; } }
 @media(max-width:480px){ .tk-add{ grid-template-columns:1fr; } }
-.tk-btn{ border:none; border-radius:999px; padding:.55rem 1.1rem; font-size:.82rem; cursor:pointer; background:var(--sage); color:var(--cream); font-family:'Inter',sans-serif; white-space:nowrap; }
+.tk-btn{ border:none; border-radius:999px; padding:.55rem 1.1rem; font-size:.82rem; cursor:pointer; background:var(--sage); color:var(--cream); font-family:var(--font-body); white-space:nowrap; }
 .tk-btn:disabled{ opacity:.55; } .tk-btn.ghost{ background:var(--paper); color:var(--sage-dk); border:1px solid var(--sky); }
 .tk-btn.danger{ background:transparent; color:#C0604A; border:1px solid #C0604A; }
-.tk-link{ background:none; border:none; color:var(--sage); font-size:.8rem; cursor:pointer; padding:.6rem 0 .2rem; text-decoration:underline; font-family:'Inter',sans-serif; }
+.tk-link{ background:none; border:none; color:var(--sage); font-size:.8rem; cursor:pointer; padding:.6rem 0 .2rem; text-decoration:underline; font-family:var(--font-body); }
 
 .tk-group{ margin-bottom:.8rem; }
 .tk-gh{ font-size:.68rem; text-transform:uppercase; letter-spacing:.09em; opacity:.75; margin:.2rem 0 .35rem; display:flex; gap:.4rem; align-items:center; }

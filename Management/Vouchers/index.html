@@ -7,7 +7,7 @@
 <title>Gestão de Vouchers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
@@ -18,11 +18,11 @@
   }
   *{ box-sizing:border-box; }
   body{
-    margin:0; background:var(--cream); font-family:'Inter',sans-serif; color:var(--sage-dk);
+    margin:0; background:var(--cream); font-family:var(--font-body); color:var(--sage-dk);
     min-height:100vh; padding-bottom:3rem;
   }
   header{ padding:2rem 1.5rem 1rem; text-align:center; position:relative; }
-  header h1{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.6rem; margin:0; }
+  header h1{ font-family:var(--font-head); color:var(--sage); font-weight:600; font-size:1.6rem; margin:0; }
   header p{ font-size:.85rem; opacity:.7; margin:.4rem 0 0; }
   .nav-link{
     position:absolute; top:2rem; right:1.5rem;
@@ -44,7 +44,7 @@
     background:var(--paper); border-radius:16px; padding:1.4rem;
     box-shadow:0 14px 30px -22px rgba(51,69,47,.35); text-align:center;
   }
-  .card .num{ font-family:'Fraunces',serif; font-size:2.2rem; color:var(--sage); font-weight:600; }
+  .card .num{ font-family:var(--font-head); font-size:2.2rem; color:var(--sage); font-weight:600; }
   .card .lbl{ font-size:.72rem; text-transform:uppercase; letter-spacing:.1em; opacity:.7; margin-top:.3rem; }
   .card.pendente .num{ color:var(--apricot); }
   .card.agendado .num{ color:#5C7FA6; }
@@ -95,9 +95,9 @@
     #content tbody tr.expiring{ background:#FBEDE8; }
     #content tbody td{ display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:.4rem 0;
       border-top:1px solid rgba(185,205,203,.35); text-align:right; font-size:.86rem; }
-    #content tbody td:first-child{ border-top:none; font-family:'Fraunces',serif; font-size:1.05rem; font-weight:600; }
+    #content tbody td:first-child{ border-top:none; font-family:var(--font-head); font-size:1.05rem; font-weight:600; }
     #content tbody td::before{ content:attr(data-label); font-size:.64rem; text-transform:uppercase; letter-spacing:.08em;
-      opacity:.6; text-align:left; font-family:'Inter',sans-serif; font-weight:500; flex:none; }
+      opacity:.6; text-align:left; font-family:var(--font-body); font-weight:500; flex:none; }
     #content tbody td[data-label="Ações"]{ display:block; padding-top:.7rem; }
     #content tbody td[data-label="Ações"]::before{ display:none; }
     #content .row-actions{ justify-content:flex-start; }
@@ -155,7 +155,7 @@
     background:var(--paper); border-radius:14px; padding:1.2rem 1.4rem;
     box-shadow:0 14px 30px -22px rgba(51,69,47,.35);
   }
-  .stats-box h4{ font-family:'Fraunces',serif; color:var(--sage); font-size:1rem; margin:0 0 .7rem; }
+  .stats-box h4{ font-family:var(--font-head); color:var(--sage); font-size:1rem; margin:0 0 .7rem; }
   .stats-box table{ box-shadow:none; }
   .stats-box th, .stats-box td{ font-size:.78rem; padding:.4rem .5rem; }
   .stats-box thead th{ background:transparent; color:var(--sage-dk); border-bottom:1px solid var(--sky); }
@@ -172,13 +172,13 @@
     background:var(--paper); border-radius:18px; padding:1.8rem; max-width:420px; width:100%;
     box-shadow:0 30px 60px -20px rgba(51,69,47,.5);
   }
-  .modal h3{ font-family:'Fraunces',serif; color:var(--sage); font-size:1.2rem; margin:0 0 .3rem; }
+  .modal h3{ font-family:var(--font-head); color:var(--sage); font-size:1.2rem; margin:0 0 .3rem; }
   .modal .modal-sub{ font-size:.8rem; opacity:.7; margin-bottom:1.2rem; }
   .modal label{ display:block; font-size:.7rem; text-transform:uppercase; letter-spacing:.1em; color:var(--sage); margin:1rem 0 .35rem; }
   .modal label:first-of-type{ margin-top:0; }
   .modal input{
     width:100%; padding:.65rem .8rem; border:1px solid var(--sky); border-radius:10px;
-    background:var(--cream); font-family:'Inter',sans-serif; font-size:.9rem; color:var(--sage-dk);
+    background:var(--cream); font-family:var(--font-body); font-size:.9rem; color:var(--sage-dk);
   }
   .modal .modal-actions{ display:flex; gap:.6rem; margin-top:1.6rem; }
   .modal .modal-actions button{
@@ -197,7 +197,7 @@
   }
   .field-block input, .field-block textarea{
     width:100%; padding:.65rem .8rem; border:1px solid var(--sky); border-radius:10px;
-    background:var(--cream); font-family:'Inter',sans-serif; font-size:.9rem; color:var(--sage-dk);
+    background:var(--cream); font-family:var(--font-body); font-size:.9rem; color:var(--sage-dk);
     box-sizing:border-box;
   }
   .field-block textarea{ resize:vertical; min-height:70px; }
@@ -216,7 +216,7 @@
   @media(max-width:560px){ .view-tabs{ gap:.4rem; } .view-tab{ padding:.45rem .95rem !important; font-size:.8rem !important; } }
   .view-tab{
     padding:.55rem 1.3rem; border-radius:999px; border:1px solid var(--sky); background:var(--paper);
-    font-size:.85rem; cursor:pointer; color:var(--sage-dk); font-family:'Fraunces',serif;
+    font-size:.85rem; cursor:pointer; color:var(--sage-dk); font-family:var(--font-head);
   }
   .view-tab.active{ background:var(--sage); color:var(--cream); border-color:var(--sage); }
   a.view-tab{ text-decoration:none; display:inline-block; }
@@ -229,7 +229,7 @@
 
   .config-section{ margin-bottom:2rem; }
   .config-section-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:.8rem; }
-  .config-section-head h3{ font-family:'Fraunces',serif; color:var(--sage); font-size:1.1rem; margin:0; }
+  .config-section-head h3{ font-family:var(--font-head); color:var(--sage); font-size:1.1rem; margin:0; }
   .btn-add{
     background:var(--sage); color:var(--cream); border:none; padding:.5rem 1rem;
     border-radius:999px; font-size:.8rem; cursor:pointer;
@@ -268,13 +268,16 @@
   .clinic-context select{
     flex:1; min-width:0; max-width:420px;
     padding:.5rem .8rem; border:1px solid var(--sky); border-radius:8px;
-    background:var(--cream); font-size:.9rem; font-family:'Fraunces',serif; color:var(--sage-dk);
+    background:var(--cream); font-size:.9rem; font-family:var(--font-head); color:var(--sage-dk);
   }
   .clinic-context .locked-badge{
-    font-size:.9rem; font-family:'Fraunces',serif; color:var(--sage-dk);
+    font-size:.9rem; font-family:var(--font-head); color:var(--sage-dk);
   }
   .clinic-context .locked-badge b{ color:var(--sage); }
 </style>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/monitor.js"></script>
+<script src="../shared/brand.js" defer></script>
 </head>
 <body>
 

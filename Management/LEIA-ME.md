@@ -151,6 +151,7 @@ Avaliado e **não** usado:
 
 **Ativar:**
 1. Correr `supabase/migracoes/2026-12-16-utilizadores-permissoes.sql` no SQL Editor (antes de integrar o PR). Nada muda para a administradora.
+2. Correr também `supabase/migracoes/2026-12-16-service-role.sql` (dá permissões à chave de serviço das Edge Functions — sem isto, criar contas dá *permission denied for table osteo_members*).
 2. Publicar a Edge Function `osteo-users` (Edge Functions → Deploy new function → colar `supabase/functions/osteo-users/index.ts`). Não precisa de secrets. Sem ela, as permissões funcionam, mas as contas novas têm de ser criadas em Authentication → Users e depois dadas em Utilizadores.
 3. Voltar a publicar `osteo-publish-voucher` (passa a aceitar quem tem *Vales: escrita*).
 

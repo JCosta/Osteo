@@ -141,6 +141,7 @@ Avaliado e **não** usado:
 | Assimetrias Cranianas | medições, gráficos, relatórios e links para os pais |
 | Vales | gestão, gerador (precisa de escrita) e configuração |
 | Definições | alterar perfil profissional, contactos e modelos (usar modelos e contactos é para todos) |
+| Agenda | ver as marcações da BUK (só leitura; marcar continua a ser na BUK) |
 | Auditoria | só leitura |
 | Feedback | ver e tratar o feedback de todos (enviar e ver o seu é para todos) |
 
@@ -216,3 +217,20 @@ Os scripts `supabase/exemplo-*.sql` criam pacientes e lembretes fictícios com i
   - Assimetrias — habituais: Idade, Diagnóstico, CVAI, Índice cefálico, Gravidade, Tendência, Medições, Última medição, Clínica; mais: Nascimento, 1.ª medição, Variação desde a 1.ª, Encarregado de educação, Contacto, Notas. A lista das Assimetrias passou a tabela (uma linha por paciente, ordenação nas colunas) e também esconde os exemplos por omissão.
 - **Notas Clínicas — avisos:** o número no menu conta as notas recebidas por ler **e** as respostas novas às notas que enviei (separador *Enviadas*, marca “● Nova resposta”; também no Resumo da ficha). Se quem enviou alterar o texto de uma nota já lida, volta a ficar por ler para quem a recebeu. Migração: `supabase/migracoes/2026-12-16-notas-respostas.sql`.
 - **Utilizadores → Pessoas:** cartões com *Editar* (nome, email de acesso, perfil, pacientes visíveis, conta ativa), *Palavra-passe*, *Desativar*, *Apagar*. Mudar o email de acesso passa pela função `osteo-users` (ação `update`) — é preciso voltar a publicá-la. No telemóvel, a *Matriz* e os *Perfis* mostram uma pessoa (ou perfil) de cada vez, escolhida numa lista.
+
+## 📅 Agenda (marcações da BUK)
+
+A BUK sincroniza as marcações com o **Google Calendar** da Joana. A gestão lê esse calendário (só leitura) através da Edge Function `osteo-agenda`, que guarda o endereço secreto — nunca chega ao browser nem ao GitHub. Marcar, reagendar e cancelar continua a ser na app da BUK.
+
+- **Agenda** (menu Clínica): *Próximos dias* (7 dias úteis + sábado, por omissão), *Semana* e *Dia*. Bloqueios à parte (podem esconder-se); os bloqueios que só repetem uma marcação são juntados. Em cada consulta: ficha associada, **＋ Sessão** (abre "Nova sessão" já com a data), **＋ Criar ficha** (nome e telefone preenchidos) e 📞.
+- **Painel:** cartão Agenda com as consultas de hoje e do próximo dia útil.
+- **Pacientes:** coluna **Próxima consulta** (até 60 dias à frente).
+- **Ligação marcação ↔ ficha:** primeiro pelo **telefone** (últimos 9 dígitos, em *Telefone* ou *Contacto do EE*), depois pelo **nome** (só se houver uma única ficha com esse nome). Quando o nome na BUK é o do pai/mãe e não há telefone na ficha, a ligação não se faz — basta pôr o telefone na ficha.
+- **Quem vê:** só quem tem o módulo *Agenda* (Utilizadores). Atenção: aparecem **todos** os eventos desse calendário — se lá houver eventos pessoais, também aparecem como bloqueios.
+
+**Ativar:**
+1. Correr `supabase/migracoes/2026-12-16-agenda.sql` no SQL Editor (antes de integrar o PR). Dá *Agenda: leitura* aos perfis *Osteopata colaboradora* e *Receção / secretariado*.
+2. No Google Calendar (conta ligada à BUK): ⚙ Definições → escolher o calendário onde a BUK escreve → **Integrar calendário** → copiar o **Endereço secreto no formato iCal**.
+3. Supabase → Edge Functions → **Secrets** → novo secret `GCAL_ICS_URL` com esse endereço (vários calendários: separar por vírgulas).
+4. Publicar a Edge Function `osteo-agenda` com os dois ficheiros de `supabase/functions/osteo-agenda/` (`index.ts` e `ics.ts`) — no editor do Supabase, *Deploy new function* → acrescentar o segundo ficheiro; ou `supabase functions deploy osteo-agenda`.
+5. Abrir **Agenda**. Se o endereço for alguma vez partilhado por engano, no Google Calendar há **Repor** — gera um novo (atualizar o secret).

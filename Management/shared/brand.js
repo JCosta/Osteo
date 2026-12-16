@@ -35,7 +35,7 @@
     ['Clínica', 'Pacientes', 'Pacientes/', 'pacientes', p => p.includes('/Pacientes/'), PAC],
     ['Clínica', 'Assimetrias Cranianas', 'Assimetrias/', 'assim', p => p.includes('/Assimetrias/'), ['assimetrias']],
     ['Clínica', 'Notas Clínicas', 'NotasClinicas/', 'passa', p => p.includes('/NotasClinicas/') || p.includes('/PassaPalavra/'), null],
-    ['Clínica', 'Agendamentos', 'https://buk.pt/joanateixeiraosteopata', 'agenda', () => false, null, true],
+    ['Clínica', 'Agenda', 'Agenda/', 'agenda', p => p.includes('/Agenda/'), ['agenda']],
     ['Negócio', 'Vales', 'Vouchers/', 'vales', p => p.includes('/Vouchers/'), ['vales']],
     ['Administração', 'Definições', 'Definicoes/', 'defin', p => p.includes('/Definicoes/'), ['definicoes']],
     ['Administração', 'Utilizadores', 'Utilizadores/', 'users', p => p.includes('/Utilizadores/'), 'admin'],

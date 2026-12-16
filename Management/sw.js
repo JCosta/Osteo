@@ -4,10 +4,10 @@
  * - Bibliotecas e tipos de letra externos (endereços com versão): cópia guardada.
  * - Pedidos ao Supabase nunca passam por aqui (são tratados por shared/offline.js).
  */
-const VERSION = 'osteo-gestao-v7';
+const VERSION = 'osteo-gestao-v8';
 const CORE = [
   './', 'index.html',
-  'shared/config.js', 'shared/auth.js', 'shared/offline.js', 'shared/tasks.js', 'shared/tasks.css', 'shared/templates.js', 'shared/theme.css', 'shared/brand.js', 'shared/monitor.js', 'shared/feedback.js', 'shared/passa.js', 'shared/columns.js', 'shared/list.css', 'NotasClinicas/', 'shared/admin.css',
+  'shared/config.js', 'shared/auth.js', 'shared/offline.js', 'shared/tasks.js', 'shared/tasks.css', 'shared/templates.js', 'shared/theme.css', 'shared/brand.js', 'shared/monitor.js', 'shared/feedback.js', 'shared/passa.js', 'shared/columns.js', 'shared/agenda.js', 'Agenda/', 'shared/list.css', 'NotasClinicas/', 'shared/admin.css',
   'shared/logo.png', 'shared/favicon.png',
   'Pacientes/', 'Pacientes/index.html', 'Pacientes/ficha.html', 'Pacientes/ficha.js', 'Pacientes/forms.js',
   'Pacientes/common.js', 'Pacientes/data.js', 'Pacientes/pacientes.css',

@@ -18,6 +18,7 @@
 <script src="../shared/auth.js"></script>
 <script src="../shared/passa.js"></script>
 <script src="../shared/columns.js"></script>
+<script src="../shared/agenda.js"></script>
 <script src="../shared/offline.js"></script>
 <script src="forms.js"></script>
 <script src="common.js"></script>
@@ -137,7 +138,15 @@ async function load(){
   try { patients = await PD.listPatients(); }
   catch (e) { $('#list').innerHTML = `<div class="error" style="grid-column:1/-1">Não foi possível carregar: ${esc(e.message)}</div>`; return; }
   render();
+  loadNext();
 }
+// próxima marcação (agenda da BUK via Google Calendar): só para quem tem o módulo Agenda
+let nextMap = null;
+async function loadNext(){
+  if (!MGMT.configured || !MGMT.can('agenda', 'read') || !navigator.onLine || !window.MGMT_AGENDA) return;
+  try { nextMap = await MGMT_AGENDA.nextByPatient(patients); render(); } catch (e) { nextMap = null; }
+}
+const nextCell = p => { if (!nextMap) return ''; const e = nextMap.get(p.id); return e ? `<span class="pf" title="${esc((e.service || '') + (e.notes ? ' · ' + e.notes : ''))}">📅 ${esc(MGMT_AGENDA.whenLabel(e))}</span>` : '<span class="dim">sem marcação</span>'; };
 
 let owners = {}, sharedWithMe = {}, sortDesc = false;
 // colunas da lista: as habituais (def) e as que se podem acrescentar em "Colunas ▾"
@@ -149,6 +158,7 @@ const COLS = [
   { k: 'clinica', label: 'Clínica', def: true, sort: 'clinic', cls: 'c-cl', v: p => p.usual_clinic_name ? esc(p.usual_clinic_name) : '' },
   { k: 'ultima', label: 'Última consulta', def: true, sort: 'recent', cls: 'c-lv nowrap', short: 'Última',
     v: p => (p.last_visit ? fmtDate(p.last_visit) : '<span class="dim">sem consultas</span>') + (p.next_review_date && !p.archived && daysBetween(todayISO(), p.next_review_date) <= 7 && !colsOn.includes('revisao') ? '<br>' + reviewBadge(p.next_review_date) : '') },
+  { k: 'proxima', label: 'Próxima consulta', def: true, sort: 'next', cls: 'nowrap', short: 'Próxima', when: () => MGMT.configured && MGMT.can('agenda', 'read'), v: nextCell },
   { k: 'revisao', label: 'Próxima revisão', sort: 'review', cls: 'nowrap', short: 'Revisão', group: 'Mais', v: p => p.next_review_date ? reviewBadge(p.next_review_date) : '' },
   { k: 'consultas', label: 'Nº de consultas', sort: 'visits', cls: 'num', short: 'Consultas', v: p => p.visits ? String(p.visits) : '' },
   { k: 'queixa', label: 'Queixa principal', cls: 'wrap', v: p => p.main_complaint ? `<span class="cl">${esc(p.main_complaint)}</span>` : '' },
@@ -195,6 +205,7 @@ function render(){
   const cmp = {
     name: (a, b) => a.name.localeCompare(b.name, 'pt'),
     recent: (a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''),
+    next: (a, b) => { const k = p => { const e = nextMap && nextMap.get(p.id); return e ? e.start : '9999'; }; return k(a).localeCompare(k(b)); },
     review: (a, b) => (a.next_review_date || '9999').localeCompare(b.next_review_date || '9999'),
     age: (a, b) => (b.birth_date || '').localeCompare(a.birth_date || ''),          // mais novos primeiro
     profile: (a, b) => PORD.indexOf(a.profile || 'bebe') - PORD.indexOf(b.profile || 'bebe') || a.name.localeCompare(b.name, 'pt'),
@@ -264,6 +275,9 @@ function newPatient(){
   f.birth_date.onchange = () => { if (!touched || f.profile.value !== 'gravida') f.profile.value = PX.profileFromBirth(f.birth_date.value); sync(); };
   f.profile.onchange = () => { touched = true; sync(); };
   sync();
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('nome')) f.name.value = qs.get('nome').slice(0, 120);
+  if (qs.get('tel')) f.phone.value = qs.get('tel').slice(0, 30);
   bg.querySelector('#np-cancel').onclick = closeModal;
   bg.querySelector('#np-save').onclick = async () => {
     const d = PU.readForm(f);

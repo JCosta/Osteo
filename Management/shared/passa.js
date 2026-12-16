@@ -20,8 +20,11 @@
     async list() { return must(await sb().from('osteo_referrals').select('*').order('created_at', { ascending: false }).limit(300)); },
     async unread() {
       const me = uid(); if (!me) return 0;
-      const r = await sb().from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('to_user', me).is('read_at', null);
-      return r.error ? 0 : (r.count || 0);
+      const [r, s] = await Promise.all([
+        sb().from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('to_user', me).is('read_at', null),
+        sb().from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('from_user', me).not('reply', 'is', null).is('from_seen_at', null),
+      ]);
+      return (r.error ? 0 : (r.count || 0)) + (s.error ? 0 : (s.count || 0));
     },
     async send(row) {
       online();

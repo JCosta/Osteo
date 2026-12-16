@@ -12,10 +12,12 @@
 <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
 <link rel="stylesheet" href="../Assimetrias/plg.css">
 <link rel="stylesheet" href="pacientes.css">
+<link rel="stylesheet" href="../shared/list.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
 <script src="../shared/passa.js"></script>
+<script src="../shared/columns.js"></script>
 <script src="../shared/offline.js"></script>
 <script src="forms.js"></script>
 <script src="common.js"></script>
@@ -66,6 +68,7 @@
     <div class="filters-row">
       <select id="f-profile" aria-label="Filtrar por perfil"><option value="">Todos os perfis</option></select>
       <select id="f-clinic" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
+      <span id="colpick"></span>
       <select id="f-ex" class="hidden" aria-label="Pacientes de exemplo"><option value="sem">Sem exemplos</option><option value="com">Com exemplos</option><option value="so">Só exemplos</option></select>
       <select id="f-owner" class="hidden" aria-label="Filtrar por profissional responsável"><option value="me">Os meus pacientes</option><option value="">Todos os profissionais</option></select>
       <select id="f-sort" aria-label="Ordenar">
@@ -75,6 +78,7 @@
         <option value="age">Ordenar: idade</option>
         <option value="profile">Ordenar: perfil</option>
         <option value="clinic">Ordenar: clínica</option>
+        <option value="visits">Ordenar: nº de consultas</option>
       </select>
     </div>
     <input class="search" id="search" type="search" placeholder="Procurar nome, contacto, queixa…">
@@ -102,6 +106,7 @@ let patients = [], clinics = [], filter = 'active';
   ['#f-profile', '#f-clinic'].forEach(s => $(s).onchange = render);
   $('#f-sort').onchange = () => { sortDesc = false; render(); };
   $('#f-ex').onchange = () => { MGMT.exampleMode('pacientes', $('#f-ex').value); render(); };
+  window.__colInit = () => MGMT_COLS.picker($('#colpick'), 'pacientes', COLS.filter(c => !c.when || c.when()), on => { colsOn = on; render(); });
   // quem vê pacientes de outras profissionais (administradora ou "todos") escolhe de quem
   const acc = MGMT.access || {};
   if (acc.scope === 'todos' || acc.admin) {
@@ -120,6 +125,7 @@ let patients = [], clinics = [], filter = 'active';
   });
   $('#btn-new').onclick = () => newPatient();
   if (MGMT.configured && !MGMT.canAny(['pacientes', 'assimetrias'], 'write')) $('#btn-new').classList.add('hidden');
+  window.__colInit();   // (depois de saber de quem são os pacientes: coluna "Responsável")
   // fichas de outras profissionais partilhadas comigo
   if (navigator.onLine && window.PP) { try { (await PP.myShares()).forEach(s => { sharedWithMe[s.patient_id] = s; }); } catch (e) { /* sem etiqueta */ } }
   if (new URLSearchParams(location.search).get('novo')) newPatient();
@@ -134,6 +140,26 @@ async function load(){
 }
 
 let owners = {}, sharedWithMe = {}, sortDesc = false;
+// colunas da lista: as habituais (def) e as que se podem acrescentar em "Colunas ▾"
+const COLS = [
+  { k: 'perfil', label: 'Perfil', def: true, sort: 'profile', cls: 'c-pf', group: 'Habituais',
+    v: p => { const pr = PX.PROFILES[p.profile || 'bebe'] || PX.PROFILES.adulto; return `<span class="pf pf-${esc(p.profile || 'bebe')}">${pr.icon} ${esc(pr.label)}</span>`; } },
+  { k: 'idade', label: 'Idade', def: true, sort: 'age', cls: 'c-ag nowrap', v: p => p.birth_date ? esc(age(p.birth_date, null, p.gestation_weeks)) : '' },
+  { k: 'nasc', label: 'Nascimento', def: true, cls: 'c-bd nowrap', short: 'Nasc.', v: p => p.birth_date ? fmtDate(p.birth_date) : '' },
+  { k: 'clinica', label: 'Clínica', def: true, sort: 'clinic', cls: 'c-cl', v: p => p.usual_clinic_name ? esc(p.usual_clinic_name) : '' },
+  { k: 'ultima', label: 'Última consulta', def: true, sort: 'recent', cls: 'c-lv nowrap', short: 'Última',
+    v: p => (p.last_visit ? fmtDate(p.last_visit) : '<span class="dim">sem consultas</span>') + (p.next_review_date && !p.archived && daysBetween(todayISO(), p.next_review_date) <= 7 && !colsOn.includes('revisao') ? '<br>' + reviewBadge(p.next_review_date) : '') },
+  { k: 'revisao', label: 'Próxima revisão', sort: 'review', cls: 'nowrap', short: 'Revisão', group: 'Mais', v: p => p.next_review_date ? reviewBadge(p.next_review_date) : '' },
+  { k: 'consultas', label: 'Nº de consultas', sort: 'visits', cls: 'num', short: 'Consultas', v: p => p.visits ? String(p.visits) : '' },
+  { k: 'queixa', label: 'Queixa principal', cls: 'wrap', v: p => p.main_complaint ? `<span class="cl">${esc(p.main_complaint)}</span>` : '' },
+  { k: 'diagnostico', label: 'Diagnóstico', cls: 'wrap', v: p => p.diagnosis ? `<span class="cl">${esc(p.diagnosis)}</span>` : '' },
+  { k: 'ee', label: 'Encarregado de educação', short: 'EE', v: p => p.guardian_name ? esc(p.guardian_name) : '' },
+  { k: 'contacto', label: 'Contacto', cls: 'nowrap', v: p => esc(p.guardian_contact || p.phone || '') },
+  { k: 'email', label: 'Email', v: p => p.email ? esc(p.email) : '' },
+  { k: 'encaminhado', label: 'Encaminhado por', short: 'Encaminhado', v: p => p.referred_by ? esc(p.referred_by) : '' },
+  { k: 'responsavel', label: 'Responsável', when: () => Object.keys(owners).length > 0, v: p => p.owner_id && MGMT.access && p.owner_id === MGMT.access.uid ? 'Eu' : esc(owners[p.owner_id] || '') },
+];
+let colsOn = MGMT_COLS.load('pacientes', COLS);
 function mineFilter(){
   const sel = $('#f-owner'), acc = MGMT.access || {}, me = acc.uid;
   if (!MGMT.configured || sel.classList.contains('hidden') || !me) return () => true;
@@ -173,6 +199,7 @@ function render(){
     age: (a, b) => (b.birth_date || '').localeCompare(a.birth_date || ''),          // mais novos primeiro
     profile: (a, b) => PORD.indexOf(a.profile || 'bebe') - PORD.indexOf(b.profile || 'bebe') || a.name.localeCompare(b.name, 'pt'),
     clinic: (a, b) => (a.usual_clinic_name || '~').localeCompare(b.usual_clinic_name || '~', 'pt') || a.name.localeCompare(b.name, 'pt'),
+    visits: (a, b) => (b.visits || 0) - (a.visits || 0),
   };
   const sort = $('#f-sort').value;
   list.sort(cmp[sort] || cmp.name);
@@ -182,11 +209,11 @@ function render(){
     $('#list').innerHTML = `<div class="empty">${base.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
     return;
   }
-  const th = (k, l, cls) => `<th class="${cls || ''}" ${k ? `aria-sort="${sort === k ? (sortDesc ? 'descending' : 'ascending') : 'none'}"` : ''}>${k ? `<button type="button" data-sort="${k}">${l}${sort === k ? `<span class="ar">${sortDesc ? '▲' : '▼'}</span>` : ''}</button>` : l}</th>`;
-  $('#list').innerHTML = `<div class="pt-count">${list.length} paciente${list.length === 1 ? '' : 's'}</div>
-    <table class="pt-tbl"><thead><tr>${th('name', 'Nome', 'c-nm')}${th('profile', 'Perfil', 'c-pf')}${th('age', 'Idade', 'c-ag')}<th class="c-bd">Nascimento</th>${th('clinic', 'Clínica', 'c-cl')}${th('recent', 'Última consulta', 'c-lv')}</tr></thead>
+  const th = (k, l, cls) => `<th class="${cls || ''}" ${k ? `aria-sort="${sort === k ? (sortDesc ? 'descending' : 'ascending') : 'none'}"` : ''}>${k ? `<button type="button" data-sort="${k}">${esc(l)}${sort === k ? `<span class="ar">${sortDesc ? '▲' : '▼'}</span>` : ''}</button>` : esc(l)}</th>`;
+  const cols = COLS.filter(c => colsOn.includes(c.k) && (!c.when || c.when()));
+  $('#list').innerHTML = `<div class="pt-bar"><span class="pt-count">${list.length} paciente${list.length === 1 ? '' : 's'}</span></div>
+    <div class="pt-scroll"><table class="pt-tbl"><thead><tr>${th('name', 'Nome', 'c-nm')}${cols.map(c => th(c.sort, c.label, c.cls)).join('')}</tr></thead>
     <tbody>${list.map(p => {
-      const pr = PX.PROFILES[p.profile || 'bebe'] || PX.PROFILES.adulto;
       const sh = sharedWithMe[p.id], other = !sh && p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id];
       const tags = [
         p.alerts ? `<span class="mini alert" title="${esc(p.alerts)}">⚠</span>` : '',
@@ -194,16 +221,12 @@ function render(){
         p.archived ? '<span class="mini">Alta</span>' : '',
         MGMT.isExample(p.id) ? '<span class="mini">exemplo</span>' : '',
         sh ? `<span class="mini shared" title="Partilhada contigo por ${esc(sh.shared_by || '')}">👥 ${sh.level === 'write' ? 'editar' : 'só ver'}</span>` : '',
-        other ? `<span class="mini owner">👤 ${esc(owners[p.owner_id])}</span>` : '',
+        other && !colsOn.includes('responsavel') ? `<span class="mini owner">👤 ${esc(owners[p.owner_id])}</span>` : '',
       ].join('');
       return `<tr class="ptc" data-id="${esc(p.id)}" tabindex="0" aria-label="Abrir a ficha de ${esc(p.name)}">
         <td class="c-nm"><span class="nm">${esc(p.name)}</span>${tags}</td>
-        <td class="c-pf"><span class="pf pf-${esc(p.profile || 'bebe')}">${pr.icon} ${esc(pr.label)}</span></td>
-        <td class="c-ag" data-bd="${p.birth_date ? 'nasc. ' + fmtDate(p.birth_date) : ''}">${p.birth_date ? esc(age(p.birth_date, null, p.gestation_weeks)) : '—'}</td>
-        <td class="c-bd">${p.birth_date ? fmtDate(p.birth_date) : '—'}</td>
-        <td class="c-cl">${p.usual_clinic_name ? esc(p.usual_clinic_name) : '<span class="dim">—</span>'}</td>
-        <td class="c-lv">${p.last_visit ? fmtDate(p.last_visit) : '<span class="dim">sem consultas</span>'}${p.next_review_date && !p.archived && daysBetween(todayISO(), p.next_review_date) <= 7 ? '<br>' + reviewBadge(p.next_review_date) : ''}</td></tr>`;
-    }).join('')}</tbody></table>`;
+        ${cols.map(c => { const v = c.v(p); return `<td class="${c.cls || ''}${v ? '' : ' empty-cell'}" data-l="${esc(c.short || c.label)}">${v || '<span class="dim">—</span>'}</td>`; }).join('')}</tr>`;
+    }).join('')}</tbody></table></div>`;
   document.querySelectorAll('.pt-tbl th button').forEach(b => b.onclick = () => {
     const k = b.dataset.sort;
     if ($('#f-sort').value === k) sortDesc = !sortDesc; else { $('#f-sort').value = k; sortDesc = false; }

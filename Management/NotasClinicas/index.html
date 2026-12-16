@@ -80,12 +80,12 @@
   async function load() { S.rows = await PP.list(); }
   function render() {
     const rec = S.rows.filter(r => r.to_user === me), env = S.rows.filter(r => r.from_user === me);
-    const unread = rec.filter(r => !r.read_at).length;
+    const unread = rec.filter(r => !r.read_at).length, newReplies = env.filter(newReply).length;
     const list = (S.tab === 'rec' ? rec : env).filter(r => S.showArch || r.status !== 'arquivado' || S.open.has(r.id));
     const nArch = (S.tab === 'rec' ? rec : env).filter(r => r.status === 'arquivado').length;
     root.innerHTML = `
       <p class="intro">Quem recebe vê <b>só a nota</b> e a identificação mínima do paciente — nunca a ficha, o diário nem as fotos. Para enviar uma nota, abre a ficha do paciente e usa <b>📝 Nota clínica</b>.</p>
-      <div class="tabs"><button data-t="rec" class="${S.tab === 'rec' ? 'on' : ''}">Recebidas${unread ? `<span class="n">${unread}</span>` : ''}</button><button data-t="env" class="${S.tab === 'env' ? 'on' : ''}">Enviadas</button>
+      <div class="tabs"><button data-t="rec" class="${S.tab === 'rec' ? 'on' : ''}">Recebidas${unread ? `<span class="n">${unread}</span>` : ''}</button><button data-t="env" class="${S.tab === 'env' ? 'on' : ''}">Enviadas${newReplies ? `<span class="n" title="Respostas novas">${newReplies}</span>` : ''}</button>
         ${nArch ? `<label style="font-size:.8rem;display:flex;gap:.35rem;align-items:center;margin-left:auto"><input type="checkbox" id="arch" ${S.showArch ? 'checked' : ''}> Mostrar arquivadas (${nArch})</label>` : ''}</div>
       ${list.length ? list.map(item).join('') : `<div class="msg">${S.tab === 'rec' ? 'Ainda não recebeste notas.' : 'Ainda não enviaste notas. Abre a ficha de um paciente e usa 📝 Nota clínica.'}</div>`}`;
     root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', S.tab === 'env' ? '#enviadas' : '#'); render(); });
@@ -93,12 +93,14 @@
     root.querySelectorAll('.ref-h').forEach(h => h.onclick = () => toggle(h.closest('.ref').dataset.id));
     root.querySelectorAll('[data-a]').forEach(b => b.onclick = e => { e.stopPropagation(); act(b.dataset.a, b.closest('.ref').dataset.id); });
   }
+  // resposta que quem enviou ainda não viu (ou nota sem a coluna, antes da migração)
+  function newReply(r) { return r.from_user === me && r.reply && 'from_seen_at' in r && !r.from_seen_at; }
   function item(r) {
-    const recv = r.to_user === me, p = r.patient || {}, open = S.open.has(r.id);
-    return `<div class="ref ${recv && !r.read_at ? 'unread' : ''} ${open ? 'open' : ''}" data-id="${r.id}">
+    const recv = r.to_user === me, p = r.patient || {}, open = S.open.has(r.id), nr = newReply(r);
+    return `<div class="ref ${(recv && !r.read_at) || nr ? 'unread' : ''} ${open ? 'open' : ''}" data-id="${r.id}">
       <div class="ref-h"><div class="av" title="${r.kind === 'admin' ? 'Nota administrativa' : 'Encaminhamento clínico'}">${r.kind === 'admin' ? '📋' : '🩺'}</div><div class="ref-b">
         <b>${esc(p.name || 'Paciente')}</b>${p.birth_date ? ` <span style="font-weight:400;color:var(--muted);font-size:.82rem">· ${esc(ageOf(p.birth_date, p.gestation_weeks))}</span>` : ''}
-        <div class="ref-m"><span>${r.kind === 'admin' ? 'Administrativa' : 'Clínica'}</span><span class="st ${r.status}">${recv && r.status === 'enviado' ? 'Nova' : ST[r.status]}</span><span>${recv ? 'de ' + esc(r.from_name || 'colega') : 'para ' + esc(r.to_name || 'colega')}</span><span>· ${fmt(r.created_at)}</span>${r.reply ? '<span>· 💬 com resposta</span>' : ''}</div>
+        <div class="ref-m"><span>${r.kind === 'admin' ? 'Administrativa' : 'Clínica'}</span><span class="st ${r.status}">${recv && r.status === 'enviado' ? 'Nova' : ST[r.status]}</span><span>${recv ? 'de ' + esc(r.from_name || 'colega') : 'para ' + esc(r.to_name || 'colega')}</span><span>· ${fmt(r.created_at)}</span>${nr ? '<span class="st respondido">● Nova resposta</span>' : r.reply ? '<span>· 💬 com resposta</span>' : ''}${recv && !r.read_at && r.replied_at ? '<span class="st">● Atualizada</span>' : ''}</div>
         ${open ? '' : `<div class="ref-x">${esc(r.reason)}</div>`}</div></div>
       <div class="ref-d">
         <div class="pcard"><div><span>Paciente</span>${esc(p.name || '—')}</div>${p.birth_date ? `<div><span>Idade</span>${esc(ageOf(p.birth_date, p.gestation_weeks))}</div>` : ''}
@@ -123,6 +125,9 @@
     const r = S.rows.find(x => x.id === id);
     if (S.open.has(id) && r.to_user === me && !r.read_at) {
       try { Object.assign(r, await PP.update(id, { read_at: new Date().toISOString(), status: r.status === 'enviado' ? 'lido' : r.status })); window.dispatchEvent(new Event('mgmt:pp')); } catch (e) { /* lê-se na mesma */ }
+    }
+    if (S.open.has(id) && newReply(r)) {
+      try { Object.assign(r, await PP.update(id, { from_seen_at: new Date().toISOString() })); window.dispatchEvent(new Event('mgmt:pp')); } catch (e) { /* vê-se na mesma */ }
     }
     render();
   }

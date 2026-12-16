@@ -177,6 +177,10 @@ function tabResumo() {
   if (!(S.patWrite && MGMT.can('pac_diario', 'write'))) { $('#r-new').remove(); $('#r-review').remove(); }
   else { $('#r-new').onclick = () => sessionModal(); $('#r-review').onclick = () => reviewModal(); }
   $('#r-pp').onclick = () => ppModal();
+  // respostas novas mostradas aqui contam como vistas
+  const me = (MGMT.access || {}).uid, unseen = S.refs.filter(r => r.from_user === me && r.reply && 'from_seen_at' in r && !r.from_seen_at);
+  if (unseen.length && navigator.onLine) Promise.all(unseen.map(r => PP.update(r.id, { from_seen_at: new Date().toISOString() }).then(x => Object.assign(r, x)).catch(() => {})))
+    .then(() => window.dispatchEvent(new Event('mgmt:pp')));
   if ($('#r-share')) $('#r-share').onclick = () => S.canShare ? shareModal() : requestShareModal();
   document.querySelectorAll('[data-unshare]').forEach(b => b.onclick = async () => {
     const who = b.dataset.name;
@@ -282,6 +286,7 @@ function ppLine(r) {
   const mine = MGMT.access && r.from_user === MGMT.access.uid;
   return `<div class="pp-it"><div class="pp-h"><b>${r.kind === 'admin' ? '📋 ' : '🩺 '}${mine ? '→ ' + esc(r.to_name || 'colega') : '← ' + esc(r.from_name || 'colega')}</b><span class="pp-st ${c}">${l}</span></div>
     <div class="pp-m">${fmtDate(r.created_at.slice(0, 10))} · ${esc(r.reason.slice(0, 110))}${r.reason.length > 110 ? '…' : ''}</div>
+    ${mine && r.reply && 'from_seen_at' in r && !r.from_seen_at ? '<span class="pp-st resp">● nova resposta</span>' : ''}
     ${r.reply ? `<div class="pp-reply">💬 ${esc(r.reply)}<small> — ${fmtDate((r.replied_at || r.updated_at).slice(0, 10))}</small></div>` : ''}</div>`;
 }
 async function ppModal() {

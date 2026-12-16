@@ -1,0 +1,63 @@
+/* Listas em tabela (Pacientes, Assimetrias Cranianas): uma linha por paciente,
+ * ordenação no título das colunas e escolha de colunas (shared/columns.js). */
+.pt-list{ background:var(--paper); border:1px solid var(--line, #E3E9E5); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; }
+.pt-list .empty{ padding:2.2rem 1rem; }
+.pt-bar{ display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.55rem .8rem .35rem 1rem; }
+.pt-count{ font-size:.74rem; color:var(--muted, #5E6E67); }
+.pt-scroll{ overflow-x:auto; }
+.pt-tbl{ width:100%; border-collapse:collapse; font-size:.86rem; }
+.pt-tbl th{ text-align:left; font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--muted, #5E6E67); padding:.55rem .8rem; border-bottom:1px solid var(--line, #E3E9E5); white-space:nowrap; background:#FAFBFA; }
+.pt-tbl th button{ all:unset; cursor:pointer; display:inline-flex; gap:.3rem; align-items:center; }
+.pt-tbl th button:hover{ color:var(--sage-dk); }
+.pt-tbl th button:focus-visible{ outline:2px solid var(--sage); outline-offset:2px; border-radius:4px; }
+.pt-tbl th .ar{ font-size:.6rem; color:var(--sage); }
+.pt-tbl td{ padding:.6rem .8rem; border-bottom:1px solid var(--line, #E3E9E5); vertical-align:middle; }
+.pt-tbl tbody tr:last-child td{ border-bottom:none; }
+.pt-tbl tbody tr, .pt-tbl tr.ptc{ display:table-row; cursor:pointer; transition:background .12s; background:none; border:none; border-radius:0; box-shadow:none; padding:0; transform:none; gap:0; }
+.pt-tbl tbody tr:hover{ background:#F4F8F5; }
+.pt-tbl tbody tr:focus-visible{ outline:2px solid var(--sage); outline-offset:-2px; }
+.pt-tbl .nm{ font-size:.93rem; font-weight:600; color:var(--sage-dk); margin-right:.35rem; }
+.pt-tbl td.nowrap{ white-space:nowrap; font-variant-numeric:tabular-nums; }
+.pt-tbl td.num{ font-variant-numeric:tabular-nums; font-weight:600; white-space:nowrap; }
+.pt-tbl td.wrap{ max-width:260px; color:var(--muted, #5E6E67); font-size:.8rem; }
+.pt-tbl td.wrap .cl{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.pt-tbl .c-nm{ min-width:180px; }
+.pt-tbl .dim{ color:#9AA7A1; }
+.pf{ display:inline-block; font-size:.74rem; font-weight:500; border-radius:999px; padding:.12rem .55rem; background:#EEF1EA; white-space:nowrap; }
+.pf-bebe{ background:#FCEBDD; } .pf-crianca{ background:#E3F1E9; } .pf-adolescente{ background:#E4EDF5; } .pf-gravida{ background:#F3E6F1; } .pf-adulto{ background:#EEEFEA; }
+.mini{ display:inline-block; font-size:.66rem; font-weight:600; border-radius:999px; padding:.05rem .42rem; margin-right:.2rem; background:#EEF1EA; color:var(--muted, #5E6E67); vertical-align:1px; white-space:nowrap; }
+.mini.alert{ background:#F6DED2; color:#8F3F2B; } .mini.asym{ background:#E3EBDF; color:#3E5A40; }
+.mini.shared{ background:#E4EDF5; color:#2F4F6B; } .mini.owner{ background:#EEF3F8; color:#2F4F6B; }
+
+/* escolha de colunas */
+.colpick{ position:relative; }
+.colpick-b{ display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--line, #E3E9E5); background:#fff; color:var(--sage-dk); border-radius:999px; padding:.35rem .8rem; font:inherit; font-size:.78rem; font-weight:600; cursor:pointer; }
+.colpick-b:hover{ background:var(--tint, #EAF0EC); }
+.colpick-b .n{ font-weight:500; color:var(--muted, #5E6E67); }
+.colpick-m{ position:absolute; right:0; top:calc(100% + .35rem); z-index:60; background:#fff; border:1px solid var(--line, #E3E9E5); border-radius:12px; box-shadow:0 14px 34px -14px rgba(20,40,32,.35); padding:.4rem; min-width:230px; max-height:min(70vh, 440px); overflow:auto; }
+.colpick-m.hidden{ display:none; }
+.colpick-m label{ display:flex; align-items:center; gap:.55rem; padding:.42rem .55rem; border-radius:8px; font-size:.83rem; cursor:pointer; white-space:nowrap; }
+.colpick-m label:hover{ background:var(--tint, #EAF0EC); }
+.colpick-m input{ width:16px; height:16px; accent-color:var(--sage); flex:none; }
+.colpick-m .g{ font-size:.64rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#8A9892; padding:.5rem .55rem .2rem; }
+.colpick-r{ display:block; width:100%; margin-top:.3rem; border:none; border-top:1px solid var(--line, #E3E9E5); background:none; padding:.5rem; font:inherit; font-size:.76rem; color:var(--sage); cursor:pointer; text-align:left; }
+
+/* telemóvel: cada paciente é um bloco com o nome e, por baixo, "rótulo: valor" */
+@media(max-width:760px){
+  .pt-scroll{ overflow:visible; }
+  .pt-tbl thead{ display:none; }
+  .pt-tbl, .pt-tbl tbody{ display:block; }
+  .pt-tbl tbody tr, .pt-tbl tr.ptc{ display:flex; flex-wrap:wrap; align-items:baseline; gap:.2rem .75rem; padding:.7rem .9rem; border-bottom:1px solid var(--line, #E3E9E5); }
+  .pt-tbl tbody tr:last-child{ border-bottom:none; }
+  .pt-tbl td{ padding:0; border:none; font-size:.78rem; color:var(--muted, #5E6E67); max-width:none; }
+  .pt-tbl td.c-nm{ flex:1 0 100%; min-width:0; color:inherit; }
+  .pt-tbl td:not(.c-nm)[data-l]::before{ content:attr(data-l) ': '; color:#9AA7A1; font-weight:500; }
+  .pt-tbl td.c-pf::before{ content:none !important; }
+  .pt-tbl td.wrap{ flex:1 0 100%; } .pt-tbl td.wrap .cl{ -webkit-line-clamp:3; }
+  .pt-tbl td.num{ font-weight:600; color:var(--sage-dk); }
+  .pt-tbl td.empty-cell{ display:none; }
+}
+@media(max-width:760px){
+  .colpick-m{ position:fixed; left:.75rem; right:.75rem; top:auto; bottom:.75rem; min-width:0; max-height:62vh; z-index:150; box-shadow:0 -10px 40px rgba(20,32,28,.28); }
+  .colpick-m label{ padding:.6rem .6rem; font-size:.9rem; }
+}

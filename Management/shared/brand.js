@@ -129,12 +129,16 @@
       const m = M(); if (!ppLink || ppBusy || !m || !m.configured || !m.access || !m.access.uid || !navigator.onLine) return;
       ppBusy = true;
       try {
-        const r = await m.sb.from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('to_user', m.access.uid).is('read_at', null);
-        const n = r.error ? 0 : (r.count || 0);
+        // notas recebidas por ler + respostas novas às notas que enviei
+        const [r, s] = await Promise.all([
+          m.sb.from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('to_user', m.access.uid).is('read_at', null),
+          m.sb.from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('from_user', m.access.uid).not('reply', 'is', null).is('from_seen_at', null),
+        ]);
+        const n = (r.error ? 0 : (r.count || 0)) + (s.error ? 0 : (s.count || 0));
         let b = ppLink.querySelector('.sn-badge');
         if (n && !b) { b = document.createElement('span'); b.className = 'sn-badge'; ppLink.appendChild(b); }
         if (b) { b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); }
-        ppLink.title = n ? `Notas Clínicas — ${n} por ler` : 'Notas Clínicas';
+        ppLink.title = n ? `Notas Clínicas — ${n} por ler (notas recebidas e respostas)` : 'Notas Clínicas';
       } catch (e) { /* sem contagem */ } finally { ppBusy = false; }
     };
     // pedidos de partilha pendentes (só para a administradora): número em Utilizadores

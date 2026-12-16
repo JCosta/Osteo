@@ -11,10 +11,12 @@
 <link rel="icon" type="image/png" href="../shared/favicon.png">
 <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
 <link rel="stylesheet" href="plg.css">
+<link rel="stylesheet" href="../shared/list.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
+<script src="../shared/columns.js"></script>
 <script src="../shared/offline.js"></script>
 <script src="calc.js"></script>
 <script src="advice.js"></script>
@@ -62,11 +64,13 @@
     </div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap;flex:1;justify-content:flex-end">
       <select class="search" id="clinic-filter" style="min-width:0;max-width:240px" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
+      <span id="as-colpick"></span>
+      <select class="search hidden" id="ex-filter" style="min-width:0;max-width:200px" aria-label="Pacientes de exemplo"><option value="sem">Sem exemplos</option><option value="com">Com exemplos</option><option value="so">Só exemplos</option></select>
       <input class="search" id="search" type="search" placeholder="Procurar paciente…">
       <button class="btn apricot" id="btn-new-patient">+ Novo paciente</button>
     </div>
   </div>
-  <div id="patient-grid" class="patient-grid"></div>
+  <div id="patient-grid" class="pt-list"></div>
 </section>
 
 <!-- DETALHE -->
@@ -86,6 +90,29 @@ const clinicShort = n => String(n || '').split(/\s[-–]\s/)[0];
 
 function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
 function show(id){ ['list-view','detail-view'].forEach(v => $('#'+v).classList.toggle('hidden', v!==id)); }
+const lastClinic = p => { const ms = (p.measurements || []).filter(m => m.clinic_id).sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on))); return ms.length ? ms[ms.length - 1] : null; };
+// colunas da lista: as habituais (def) e as que se podem acrescentar em "Colunas ▾"
+const AS_COLS = [
+  { k: 'idade', label: 'Idade', def: true, sort: 'age', cls: 'nowrap', group: 'Habituais', v: c => c.p.birth_date ? esc(P.formatAge(c.p.birth_date, c.today, c.p.gestation_weeks)) : '' },
+  { k: 'diag', label: 'Diagnóstico', def: true, v: c => esc(P.DIAGNOSIS[c.p.diagnosis] || '') },
+  { k: 'cvai', label: 'CVAI', def: true, sort: 'cvai', cls: 'num', v: c => c.l && c.l.cvai != null ? `<span style="color:${c.l.cvaiClass ? c.l.cvaiClass.color : 'inherit'}">${P.fmt(c.l.cvai, 1)}%</span>` : '' },
+  { k: 'ci', label: 'Índ. cefálico', def: true, sort: 'ci', cls: 'num', short: 'IC', v: c => c.l && c.l.ci != null ? `<span style="color:${c.l.ciClass ? c.l.ciClass.color : 'inherit'}">${P.fmt(c.l.ci, 1)}</span>` : '' },
+  { k: 'grav', label: 'Gravidade', def: true, cls: 'nowrap', v: c => c.l ? badge(c.l.cvaiClass) + (c.l.ci != null ? ' ' + badge(c.l.ciClass) : '') : '' },
+  { k: 'tend', label: 'Tendência', def: true, cls: 'nowrap', v: c => c.p.archived ? '' : (c.st.trend && c.st.trend.key !== 'na' ? trendHtml(c.st.trend) : '') },
+  { k: 'n', label: 'Medições', def: true, sort: 'count', cls: 'num', v: c => (c.p.measurements || []).length ? String(c.p.measurements.length) : '' },
+  { k: 'ultima', label: 'Última medição', def: true, sort: 'last', cls: 'nowrap', short: 'Última', v: c => c.l ? `${P.formatDate(c.l.measured_on)} <span class="dim">(${P.daysBetween(c.l.measured_on, c.today)} d)</span>` : '' },
+  { k: 'clinica', label: 'Clínica', def: true, sort: 'clinic', v: c => c.lc ? esc(clinicShort(c.lc.clinic_name)) : '' },
+  { k: 'nasc', label: 'Nascimento', cls: 'nowrap', short: 'Nasc.', group: 'Mais', v: c => c.p.birth_date ? P.formatDate(c.p.birth_date) : '' },
+  { k: 'primeira', label: '1.ª medição', cls: 'nowrap', v: c => c.st.rows.length ? P.formatDate(c.st.rows[0].measured_on) : '' },
+  { k: 'evol', label: 'Variação desde a 1.ª', cls: 'num', short: 'Variação', v: c => {
+      const r = c.st.rows; if (r.length < 2) return '';
+      const m = primaryMetric(c.p), a = r[0][m], b = r[r.length - 1][m]; if (a == null || b == null) return '';
+      const d = b - a; return `${m === 'ci' ? 'IC' : 'CVAI'} ${d > 0 ? '+' : ''}${P.fmt(d, 1)}${m === 'ci' ? '' : ' pp'}`; } },
+  { k: 'ee', label: 'Encarregado de educação', short: 'EE', v: c => c.p.guardian_name ? esc(c.p.guardian_name) : '' },
+  { k: 'contacto', label: 'Contacto', cls: 'nowrap', v: c => esc(c.p.guardian_contact || c.p.phone || '') },
+  { k: 'notas', label: 'Notas', cls: 'wrap', v: c => c.p.notes ? `<span class="cl">${esc(c.p.notes)}</span>` : '' },
+];
+let asCols = MGMT_COLS.load('assimetrias', AS_COLS), asSort = 'name', asDesc = false;
 const primaryMetric = p => p.diagnosis === 'braquicefalia' ? 'ci' : 'cvai';
 const badge = cls => cls ? `<span class="badge" style="background:${cls.bg};color:${cls.color}">${esc(cls.short || cls.label)}</span>` : '<span class="badge" style="background:#eee">—</span>';
 const trendHtml = t => t && t.key !== 'na' ? `<span class="trend ${t.key}">${t.icon} ${t.label}</span>` : '<span class="trend na">—</span>';
@@ -122,7 +149,11 @@ function patientStatus(p){
   return { rows, last, metric, trend: last ? (metric === 'ci' ? last.ciTrend : last.cvaiTrend) : null };
 }
 function renderList(){
-  const active = patients.filter(p => !p.archived);
+  const nEx = patients.filter(p => MGMT.isExample(p.id)).length, exSel = $('#ex-filter');
+  exSel.classList.toggle('hidden', !nEx);
+  if (nEx) { exSel.options[1].textContent = `Com exemplos (${nEx})`; exSel.value = MGMT.exampleMode('assimetrias'); }
+  const exF = MGMT.exampleFilter(nEx ? exSel.value : 'com');
+  const active = patients.filter(p => !p.archived && exF(p.id));
   const st = active.map(patientStatus);
   $('#k-active').textContent = active.length;
   $('#k-up').textContent = st.filter(s => s.trend && s.trend.key==='up').length;
@@ -130,38 +161,53 @@ function renderList(){
   $('#k-down').textContent = st.filter(s => s.trend && s.trend.key==='down').length;
 
   const q = $('#search').value.trim().toLowerCase();
-  const lastClinic = p => { const ms = (p.measurements || []).filter(m => m.clinic_id).sort((a, b) => String(a.measured_on).localeCompare(String(b.measured_on))); return ms.length ? ms[ms.length - 1] : null; };
   // opções do filtro: clínicas onde há medições
   const used = new Map(); patients.forEach(p => (p.measurements || []).forEach(m => { if (m.clinic_id) used.set(m.clinic_id, m.clinic_name || m.clinic_id); }));
   const sel = $('#clinic-filter');
   sel.innerHTML = '<option value="">Todas as clínicas</option>' + [...used].map(([id, n]) => `<option value="${esc(id)}" ${id === clinicFilter ? 'selected' : ''}>${esc(clinicShort(n))}</option>`).join('');
   sel.classList.toggle('hidden', used.size < 2 && !clinicFilter);
-  const list = patients.filter(p => (filter==='all' || (filter==='archived') === !!p.archived) && (!q || p.name.toLowerCase().includes(q) || (p.guardian_name||'').toLowerCase().includes(q))
+  const list = patients.filter(p => exF(p.id) && (filter==='all' || (filter==='archived') === !!p.archived) && (!q || p.name.toLowerCase().includes(q) || (p.guardian_name||'').toLowerCase().includes(q))
     && (!clinicFilter || (p.measurements || []).some(m => m.clinic_id === clinicFilter)));
   const grid = $('#patient-grid');
-  if (!list.length){ grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${patients.length ? 'Nenhum paciente corresponde ao filtro.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`; return; }
-  grid.innerHTML = list.map(p => {
-    const s = patientStatus(p), l = s.last;
-    const today = todayISO();
-    return `<div class="pcard" data-id="${esc(p.id)}" tabindex="0">
-      <div style="display:flex;justify-content:space-between;gap:.5rem;align-items:flex-start">
-        <div><div class="name">${esc(p.name)}</div><div class="meta">${P.formatAge(p.birth_date, today)} · ${esc(P.DIAGNOSIS[p.diagnosis]||'')}${lastClinic(p) ? ' · ' + esc(clinicShort(lastClinic(p).clinic_name)) : ''}</div></div>
-        ${p.archived ? '<span class="badge" style="background:#eee">Alta</span>' : trendHtml(s.trend)}
-      </div>
-      <div class="vals">
-        <div class="val"><div class="n" style="color:${l&&l.cvaiClass?l.cvaiClass.color:'inherit'}">${l?P.fmt(l.cvai,1)+'%':'—'}</div><div class="l">CVAI</div></div>
-        <div class="val"><div class="n" style="color:${l&&l.ciClass?l.ciClass.color:'inherit'}">${l?P.fmt(l.ci,1):'—'}</div><div class="l">Índ. cefálico</div></div>
-        <div style="margin-left:auto;display:flex;flex-direction:column;gap:.25rem;align-items:flex-end">${l?badge(l.cvaiClass):''}${l&&l.ci!=null?badge(l.ciClass):''}</div>
-      </div>
-      <div class="foot"><span>${s.rows.length} ${s.rows.length===1?'medição':'medições'}</span><span>${l ? 'Última: '+P.formatDate(l.measured_on)+' ('+P.daysBetween(l.measured_on, today)+' dias)' : 'Sem medições'}</span></div>
-    </div>`;
-  }).join('');
+  if (!list.length){ grid.innerHTML = `<div class="empty">${patients.length ? 'Nenhum paciente corresponde ao filtro.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`; return; }
+  // ordenação pelo título da coluna (clicar de novo inverte)
+  const today = todayISO(), S_ = new Map(list.map(p => [p.id, patientStatus(p)]));
+  const lastOf = p => S_.get(p.id).last;
+  const num = (v, d) => v == null || isNaN(v) ? d : v;
+  const cmp = {
+    name: (a, b) => a.name.localeCompare(b.name, 'pt'),
+    age: (a, b) => String(b.birth_date || '').localeCompare(String(a.birth_date || '')),
+    cvai: (a, b) => num(lastOf(b) && lastOf(b).cvai, -1) - num(lastOf(a) && lastOf(a).cvai, -1),
+    ci: (a, b) => num(lastOf(b) && lastOf(b).ci, -1) - num(lastOf(a) && lastOf(a).ci, -1),
+    last: (a, b) => String(lastOf(b) ? lastOf(b).measured_on : '').localeCompare(String(lastOf(a) ? lastOf(a).measured_on : '')),
+    count: (a, b) => (b.measurements || []).length - (a.measurements || []).length,
+    clinic: (a, b) => clinicShort((lastClinic(a) || {}).clinic_name || '~').localeCompare(clinicShort((lastClinic(b) || {}).clinic_name || '~'), 'pt'),
+  };
+  list.sort(cmp[asSort] || cmp.name); if (asDesc) list.reverse();
+  const cols = AS_COLS.filter(c => asCols.includes(c.k));
+  const th = (k, l, cls) => `<th class="${cls || ''}" ${k ? `aria-sort="${asSort === k ? (asDesc ? 'descending' : 'ascending') : 'none'}"` : ''}>${k ? `<button type="button" data-sort="${k}">${esc(l)}${asSort === k ? `<span class="ar">${asDesc ? '▲' : '▼'}</span>` : ''}</button>` : esc(l)}</th>`;
+  grid.innerHTML = `<div class="pt-bar"><span class="pt-count">${list.length} paciente${list.length === 1 ? '' : 's'}</span></div>
+    <div class="pt-scroll"><table class="pt-tbl"><thead><tr>${th('name', 'Nome', 'c-nm')}${cols.map(c => th(c.sort, c.label, c.cls)).join('')}</tr></thead>
+    <tbody>${list.map(p => {
+      const st = S_.get(p.id), ctx = { p, st, l: st.last, today, lc: lastClinic(p) };
+      const tags = (p.archived ? '<span class="mini">Alta</span>' : '') + (MGMT.isExample(p.id) ? '<span class="mini">exemplo</span>' : '');
+      return `<tr class="ptc pcard-row" data-id="${esc(p.id)}" tabindex="0" aria-label="Abrir ${esc(p.name)}">
+        <td class="c-nm"><span class="nm">${esc(p.name)}</span>${tags}</td>
+        ${cols.map(c => { const v = c.v(ctx); return `<td class="${c.cls || ''}${v ? '' : ' empty-cell'}" data-l="${esc(c.short || c.label)}">${v || '<span class="dim">—</span>'}</td>`; }).join('')}</tr>`;
+    }).join('')}</tbody></table></div>`;
+  grid.querySelectorAll('.pt-tbl th button').forEach(b => b.onclick = e => {
+    e.stopPropagation(); const k = b.dataset.sort;
+    if (asSort === k) asDesc = !asDesc; else { asSort = k; asDesc = false; }
+    renderList();
+  });
 }
-$('#patient-grid').addEventListener('click', e => { const c = e.target.closest('.pcard'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); });
-$('#patient-grid').addEventListener('keydown', e => { if (e.key==='Enter'){ const c = e.target.closest('.pcard'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); } });
+$('#patient-grid').addEventListener('click', e => { if (e.target.closest('.colpick')) return; const c = e.target.closest('.ptc'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); });
+$('#patient-grid').addEventListener('keydown', e => { if (e.key==='Enter'){ const c = e.target.closest('.ptc'); if (c) location.hash = 'p=' + encodeURIComponent(c.dataset.id); } });
 $('#filter-tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#filter-tabs .tab').forEach(t => t.classList.toggle('active', t===b)); renderList(); });
 $('#search').addEventListener('input', renderList);
 $('#clinic-filter').addEventListener('change', e => { clinicFilter = e.target.value; renderList(); });
+$('#ex-filter').addEventListener('change', e => { MGMT.exampleMode('assimetrias', e.target.value); renderList(); });
+MGMT_COLS.picker($('#as-colpick'), 'assimetrias', AS_COLS, on => { asCols = on; renderList(); });
 $('#btn-new-patient').addEventListener('click', () => patientModal());
 
 /* ---------------- DETALHE ---------------- */

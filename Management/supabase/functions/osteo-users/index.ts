@@ -10,6 +10,7 @@
 //   { action: "list" }                                   → últimas entradas de cada conta
 //   { action: "create", email, display_name, role_id, password }
 //   { action: "password", user_id, password }
+//   { action: "update", user_id, email?, display_name? }   → corrige email de acesso e/ou nome
 //   { action: "delete", user_id }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -125,6 +126,31 @@ Deno.serve(async (req) => {
         const { error } = await admin.from("osteo_members").upsert({ user_id: uid, email, display_name: name, role_id: role, active: true });
         if (error) throw error;
         return json({ user_id: uid, existed: !!c.error }, 200, origin);
+      }
+      case "update": {
+        const id = String(b.user_id ?? "");
+        if (!UUID_RE.test(id)) return json({ error: "Utilizador inválido." }, 400, origin);
+        if (await isAdminId(id)) return json({ error: "Os dados da administradora mudam-se no Supabase." }, 400, origin);
+        const patch: Record<string, unknown> = {};
+        if (b.display_name !== undefined) patch.display_name = String(b.display_name ?? "").trim().slice(0, 80) || null;
+        if (b.email !== undefined) {
+          const email = String(b.email ?? "").trim().toLowerCase();
+          if (!EMAIL_RE.test(email)) return json({ error: "Email inválido." }, 400, origin);
+          stage = "mudar o email de acesso";
+          const cur = await admin.auth.admin.getUserById(id);
+          if (cur.error) throw cur.error;
+          if ((cur.data.user?.email ?? "").toLowerCase() !== email) {
+            const u = await admin.auth.admin.updateUserById(id, { email, email_confirm: true });
+            if (u.error) throw /already|registered|exists/i.test(u.error.message) ? new Error("Já existe outra conta com esse email.") : u.error;
+          }
+          patch.email = email;
+        }
+        stage = "atualizar os dados (osteo_members)";
+        if (Object.keys(patch).length) {
+          const { error } = await admin.from("osteo_members").update(patch).eq("user_id", id);
+          if (error) throw error;
+        }
+        return json({ ok: true }, 200, origin);
       }
       case "password": {
         const id = String(b.user_id ?? "");

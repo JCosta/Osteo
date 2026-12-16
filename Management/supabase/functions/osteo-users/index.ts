@@ -27,13 +27,19 @@ function clientKey(): string {
   } catch { /* ignora */ }
   return Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 }
+// Chave de serviço: primeiro a clássica (JWT "service_role", sempre disponível nas Edge
+// Functions); as chaves novas "sb_secret_…" só se a clássica não existir. Com algumas
+// versões da biblioteca a chave nova não é reconhecida ao gravar na base de dados e o
+// pedido passa como anónimo ("permission denied").
 function serviceKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
   try {
     const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
     const first = keys.default ?? Object.values(keys)[0];
     if (first) return String(first);
   } catch { /* ignora */ }
-  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  return "";
 }
 function cors(origin: string | null) {
   const allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
@@ -61,7 +67,10 @@ Deno.serve(async (req) => {
   const { data: isAdmin, error: adminErr } = await user.rpc("osteo_is_admin");
   if (!me?.user || adminErr || isAdmin !== true) return json({ error: "Só a administradora gere utilizadores." }, 403, origin);
 
-  const admin = createClient(url, serviceKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+  const sk = serviceKey();
+  if (!sk) return json({ error: "A função não encontrou a chave de serviço do Supabase.", stage: "configuração" }, 500, origin);
+  const admin = createClient(url, sk, { auth: { persistSession: false, autoRefreshToken: false } });
+  let stage = "início";
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ error: "Pedido inválido." }, 400, origin); }
 
@@ -71,6 +80,15 @@ Deno.serve(async (req) => {
 
   try {
     switch (b.action) {
+      case "ping": {   // diagnóstico: a chave de serviço consegue ler e gravar?
+        stage = "ler utilizadores";
+        const r = await admin.from("osteo_members").select("user_id", { count: "exact", head: true });
+        if (r.error) throw r.error;
+        stage = "ler contas";
+        const u = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
+        if (u.error) throw u.error;
+        return json({ ok: true, members: r.count ?? 0, key: sk.startsWith("sb_") ? "nova" : "clássica" }, 200, origin);
+      }
       case "list": {
         const { data: members } = await admin.from("osteo_members").select("user_id");
         const out: Record<string, { last_sign_in_at: string | null; confirmed: boolean }> = {};
@@ -88,6 +106,7 @@ Deno.serve(async (req) => {
         if (role && !UUID_RE.test(role)) return json({ error: "Perfil inválido." }, 400, origin);
         if (!pwOk(b.password)) return json({ error: "A palavra-passe provisória tem de ter pelo menos 10 caracteres." }, 400, origin);
         let uid: string | null = null;
+        stage = "criar a conta";
         const c = await admin.auth.admin.createUser({ email, password: String(b.password), email_confirm: true });
         if (c.error) {
           // a conta já existe no projeto (ex.: criada noutro sítio): reaproveita-a
@@ -99,8 +118,10 @@ Deno.serve(async (req) => {
             if (!data || data.users.length < 200) break;
           }
           if (!uid) throw c.error;
+          stage = "verificar a conta existente";
           if (await isAdminId(uid)) return json({ error: "Essa conta já é de administradora." }, 400, origin);
         } else uid = c.data.user.id;
+        stage = "dar o acesso (osteo_members)";
         const { error } = await admin.from("osteo_members").upsert({ user_id: uid, email, display_name: name, role_id: role, active: true });
         if (error) throw error;
         return json({ user_id: uid, existed: !!c.error }, 200, origin);
@@ -126,6 +147,8 @@ Deno.serve(async (req) => {
         return json({ error: "Ação desconhecida." }, 400, origin);
     }
   } catch (e) {
-    return json({ error: (e as Error).message || "Erro inesperado." }, 500, origin);
+    const err = e as { message?: string; code?: string };
+    console.error("osteo-users", b.action, stage, err);
+    return json({ error: err.message || "Erro inesperado.", code: err.code ?? null, stage }, 500, origin);
   }
 });

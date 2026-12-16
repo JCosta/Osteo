@@ -8,7 +8,7 @@ Management/
 ├── shared/config.js           URL e chave pública do Supabase, nome da clínica
 ├── shared/auth.js             Sessão comum (todas as páginas exigem login de administradora)
 ├── shared/theme.css           Tema (cores e tipo de letra Plus Jakarta Sans) — carregado por último em todas as páginas
-├── shared/brand.js            Barra superior com o logótipo, menu dos módulos e botão Sair
+├── shared/brand.js            Barra de topo (logótipo, Feedback, Sair) e menu lateral recolhível com todas as áreas
 ├── shared/monitor.js          Monitorização de erros (Sentry), opcional e desligada por omissão
 ├── shared/feedback.js         Botão 💬 Feedback na barra de topo (envia para a página Feedback/)
 ├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
@@ -108,7 +108,7 @@ Sem `shared/config.js` preenchido, as Assimetrias Cranianas abrem em modo demons
 ## Aspeto
 
 - **Tema:** as cores e o tipo de letra vivem em `shared/theme.css` (variáveis `--sage`, `--paper`, `--cream`, `--font-head`, `--font-body`…). Mudar o aspeto de todas as páginas = mudar esse ficheiro. Tipo de letra: *Plus Jakarta Sans*.
-- **Logótipo:** `shared/brand.js` desenha a barra de topo em todas as páginas da gestão (logótipo, menu Painel · Pacientes · Assimetrias Cranianas · Vales, utilizador e Sair). Não aparece na impressão. As páginas dos pais (`resumo.html`, `relatorio.html`) mantêm o seu cabeçalho próprio com o logótipo e as letras Arapey/Montserrat.
+- **Logótipo e menu:** `shared/brand.js` desenha, em todas as páginas da gestão, a barra de topo (logótipo, 💬 Feedback, utilizador e Sair) e o **menu lateral** com todas as áreas, agrupadas em Clínica · Negócio · Administração. No computador o menu pode ser **recolhido** só para ícones (fica lembrado neste dispositivo); em ecrãs com menos de 1024 px abre como gaveta no botão ☰. Cada pessoa só vê as entradas a que tem acesso. Nada disto aparece na impressão. Para acrescentar uma área nova ao menu, basta uma linha na lista `LINKS` de `brand.js`. As páginas dos pais (`resumo.html`, `relatorio.html`) mantêm o seu cabeçalho próprio com o logótipo e as letras Arapey/Montserrat.
 - **Vales:** o desenho do vale gerado não muda — a pré-visualização é uma página à parte, com as suas próprias cores e letras.
 - **Dados e anamnese:** cada secção recolhe-se com um toque e mostra quantos campos estão preenchidos ("3 de 8 preenchidos"). Por omissão só *Identificação e contactos* fica aberta; o que abrir ou fechar fica lembrado neste dispositivo. Há *Expandir tudo* / *Recolher tudo*. Os campos de secções fechadas continuam a ser guardados normalmente.
 
@@ -155,6 +155,6 @@ Avaliado e **não** usado:
 
 ## Feedback (homologação)
 
-Em todas as páginas há um botão **💬 Feedback** na barra de topo: tipo (erro, melhoria, dúvida, outro), resumo, detalhes e impacto. Junta automaticamente a página e o separador (sem o `?id=` do paciente), o browser, o tamanho do ecrã e o último erro técnico (com emails, telefones e tokens apagados) — nunca o conteúdo do ecrã. Sem rede, fica guardado no dispositivo e é enviado quando a rede voltar.
+Em todas as páginas há um botão **💬 Feedback** na barra de topo: tipo (erro, melhoria, dúvida, outro), resumo, detalhes, impacto e **até 3 imagens** — anexar ficheiro, colar uma captura (Ctrl+V) ou **📷 Capturar ecrã** (computador). Cada imagem pode ser **✏️ tapada** antes de enviar (arrastar sobre nomes ou dados de pacientes; o que fica tapado não se recupera). As imagens são reduzidas no browser (JPEG, máx. 1800 px) e guardadas no bucket **privado** `osteo-feedback`, numa pasta por pessoa: só quem enviou e a equipa técnica as veem, por links temporários. Migração: `supabase/migracoes/2026-12-16-feedback-anexos.sql`. Junta automaticamente a página e o separador (sem o `?id=` do paciente), o browser, o tamanho do ecrã e o último erro técnico (com emails, telefones e tokens apagados) — nunca o conteúdo do ecrã. Sem rede, o texto fica guardado no dispositivo e é enviado quando a rede voltar (as imagens não).
 
 A página **Feedback/** mostra a cada pessoa "Os meus pedidos", com o estado e a resposta. Quem tem o módulo *Feedback* (a administradora, ou a equipa técnica com esse acesso) vê todos, filtra por estado/tipo e responde: *Novo → Em análise → Planeado → Resolvido / Não avança*, com **resposta** (vista por quem enviou) e **notas técnicas** (internas).

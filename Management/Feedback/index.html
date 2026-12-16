@@ -46,6 +46,10 @@
   .triage .full{ grid-column:1/-1; }
   @media(max-width:640px){ .triage{ grid-template-columns:1fr; } }
   .triage .acts{ display:flex; justify-content:flex-end; gap:.5rem; }
+  .att{ display:flex; gap:.5rem; flex-wrap:wrap; margin:0 0 .7rem; }
+  .att a{ display:block; width:150px; height:100px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#F2F4F3; }
+  .att img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .clip{ font-size:.72rem; }
 </style>
 <link rel="stylesheet" href="../shared/theme.css">
 <script src="../shared/monitor.js"></script>
@@ -109,7 +113,8 @@
     if ($('#f-mine')) $('#f-mine').onchange = e => { S.mine = e.target.checked; render(); };
     $('#f-q').oninput = e => { S.q = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { render(); const q = $('#f-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
     $('#f-new').onclick = () => window.MGMT_FEEDBACK && window.MGMT_FEEDBACK.open();
-    root.querySelectorAll('.it-h').forEach(h => h.onclick = () => { const it = h.closest('.item'); it.classList.toggle('open'); it.classList.contains('open') ? S.open.add(it.dataset.id) : S.open.delete(it.dataset.id); });
+    root.querySelectorAll('.it-h').forEach(h => h.onclick = () => { const it = h.closest('.item'); it.classList.toggle('open'); it.classList.contains('open') ? (S.open.add(it.dataset.id), loadAtt(it)) : S.open.delete(it.dataset.id); });
+    root.querySelectorAll('.item.open').forEach(loadAtt);
     root.querySelectorAll('form.triage').forEach(f => f.onsubmit = async e => {
       e.preventDefault();
       const r = S.rows.find(x => x.id === f.dataset.id), status = f.status.value;
@@ -122,14 +127,28 @@
       Object.assign(r, upd); toast('Guardado'); render();
     });
   }
+  // imagens anexadas: links temporários (bucket privado), só quando o pedido é aberto
+  const urlCache = {};
+  async function loadAtt(it) {
+    const box = it.querySelector('.att'); if (!box || box.dataset.done) return;
+    box.dataset.done = '1';
+    const paths = JSON.parse(box.dataset.p), need = paths.filter(p => !urlCache[p]);
+    if (need.length) {
+      const { data, error } = await sb.storage.from('osteo-feedback').createSignedUrls(need, 3600);
+      if (error) { box.innerHTML = '<span class="ctx">Não foi possível abrir as imagens.</span>'; return; }
+      (data || []).forEach(d => { if (d.signedUrl) urlCache[d.path] = d.signedUrl; });
+    }
+    box.innerHTML = paths.map((p, i) => urlCache[p] ? `<a href="${esc(urlCache[p])}" target="_blank" rel="noopener" title="Abrir imagem ${i + 1}"><img src="${esc(urlCache[p])}" alt="Imagem ${i + 1}"></a>` : '').join('');
+  }
   function item(r) {
     const [ic, kl] = KIND[r.kind] || KIND.outro, ctx = r.context || {};
     return `<div class="item ${r.kind} ${S.open.has(r.id) ? 'open' : ''}" data-id="${r.id}">
       <div class="it-h"><span class="ic" title="${kl}">${ic}</span><div class="it-b"><b>${esc(r.title)}</b>
         <div class="it-m"><span class="st ${r.status || 'novo'}">${ST[r.status] || ST.novo}</span>${r.priority === 'bloqueia' ? '<span class="pr-bloqueia">⛔ bloqueia o trabalho</span>' : r.priority === 'baixa' ? '<span>prioridade baixa</span>' : ''}
-          <span>${fmt(r.created_at)}</span>${team ? `<span>· ${esc(r.author || '—')}</span>` : ''}${r.page ? `<span>· ${esc(r.page)}</span>` : ''}${r.reply && !team ? '<span>· 💬 respondido</span>' : ''}</div></div></div>
+          <span>${fmt(r.created_at)}</span>${team ? `<span>· ${esc(r.author || '—')}</span>` : ''}${r.page ? `<span>· ${esc(r.page)}</span>` : ''}${r.reply && !team ? '<span>· 💬 respondido</span>' : ''}${(r.attachments || []).length ? `<span class="clip">· 📎 ${r.attachments.length}</span>` : ''}</div></div></div>
       <div class="it-d">
         ${r.description ? `<div class="desc">${esc(r.description)}</div>` : ''}
+        ${(r.attachments || []).length ? `<div class="att" data-p="${esc(JSON.stringify(r.attachments))}"><span class="ctx">A abrir imagens…</span></div>` : ''}
         ${!team && r.reply ? `<div class="ctx">Resposta da equipa técnica:</div><div class="reply">${esc(r.reply)}</div>` : ''}
         ${team ? `<div class="ctx">Contexto técnico<pre>${esc(JSON.stringify(ctx, null, 2))}</pre></div>` : ''}
         ${canW ? `<form class="triage" data-id="${r.id}">

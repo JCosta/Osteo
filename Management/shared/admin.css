@@ -1,0 +1,32 @@
+/* Estilos comuns às páginas Utilizadores e Feedback (o tema vem de theme.css). */
+*{ box-sizing:border-box; }
+body{ margin:0; background:var(--cream); color:var(--sage-dk); font-family:var(--font-body); min-height:100vh; padding-bottom:3rem; }
+main{ max-width:1100px; margin:0 auto; padding:0 1.25rem; }
+@media(max-width:560px){ main{ padding:0 .8rem; } }
+.hidden{ display:none !important; }
+.btn{ border:1px solid var(--sage); background:var(--sage); color:#fff; border-radius:10px; padding:.55rem 1rem; font:inherit; font-size:.84rem; font-weight:600; cursor:pointer; white-space:nowrap; }
+.btn.ghost{ background:#fff; color:var(--sage-dk); border-color:var(--line); }
+.btn.danger{ background:#fff; color:var(--red); border-color:#E7C4BD; }
+.btn.sm{ padding:.35rem .7rem; font-size:.76rem; border-radius:8px; }
+.btn:disabled{ opacity:.55; cursor:default; }
+.panel{ background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); padding:1.1rem 1.2rem; margin-bottom:1rem; }
+.panel h2{ font-size:1.05rem; margin:0 0 .2rem; }
+.panel .sub{ color:var(--muted); font-size:.8rem; margin:0 0 .9rem; }
+.row-h{ display:flex; align-items:center; justify-content:space-between; gap:.8rem; flex-wrap:wrap; margin-bottom:.8rem; }
+.row-h h2{ margin:0; }
+.msg{ text-align:center; padding:2.5rem 1rem; color:var(--muted); font-size:.9rem; }
+.msg.err{ color:var(--red); }
+.tag{ display:inline-block; border-radius:999px; padding:.12rem .55rem; font-size:.7rem; font-weight:600; background:var(--tint); color:var(--sage-dk); white-space:nowrap; }
+.tag.off{ background:#EEE; color:#777; }
+.tag.admin{ background:#E4EDF5; color:#2F4F6B; }
+label.f{ display:flex; flex-direction:column; gap:.3rem; font-size:.75rem; font-weight:600; }
+label.f input, label.f select, label.f textarea{ padding:.55rem .7rem; border:1px solid #CFD9D4; border-radius:10px; font:inherit; font-size:.86rem; font-weight:400; color:var(--sage-dk); background:#fff; min-width:0; }
+label.f small{ font-weight:400; color:var(--muted); }
+.grid2{ display:grid; grid-template-columns:1fr 1fr; gap:.7rem; }
+@media(max-width:640px){ .grid2{ grid-template-columns:1fr; } }
+.err{ color:var(--red); font-size:.8rem; min-height:1em; margin-top:.5rem; }
+.toast{ position:fixed; left:50%; bottom:1.4rem; transform:translateX(-50%); background:var(--sage-dk); color:#fff; padding:.6rem 1rem; border-radius:10px; font-size:.84rem; z-index:300; box-shadow:0 10px 30px -10px rgba(0,0,0,.4); }
+.modal-bg{ position:fixed; inset:0; background:rgba(20,32,28,.42); z-index:150; display:flex; align-items:flex-start; justify-content:center; padding:6vh 1rem 1rem; overflow:auto; }
+.modal{ background:#fff; border-radius:16px; width:min(560px, 100%); padding:1.3rem 1.35rem 1.1rem; }
+.modal h3{ margin:0 0 .8rem; }
+.modal .acts{ display:flex; gap:.5rem; justify-content:flex-end; margin-top:1rem; flex-wrap:wrap; }

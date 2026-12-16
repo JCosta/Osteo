@@ -24,7 +24,7 @@
     return {
       isDemo: false,
       async getSession() { return global.MGMT.session(); },
-      async requireAdmin() { return global.MGMT.requireAdmin(); },
+      async requireAdmin() { return global.MGMT.requireModule('assimetrias', 'Assimetrias Cranianas'); },
       async signOut() { return global.MGMT.signOut(); },
 
       // Leituras e gravações passam pela cópia local + fila (shared/offline.js): com Wi-Fi instável nada se perde.

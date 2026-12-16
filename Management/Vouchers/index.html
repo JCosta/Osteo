@@ -1339,7 +1339,7 @@ async function initManagement(){
     document.getElementById('content').innerHTML = '<div class="error">O Supabase ainda não está configurado (Management/shared/config.js).</div>';
     return;
   }
-  await MGMT.requireAdmin();
+  await MGMT.requireModule('vales', 'Vales');
   await loadConfig();
   const slug = detectClinicSlugFromUrl();
   if(slug && appConfig.clinics.some(c => c.id === slug)){

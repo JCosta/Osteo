@@ -8,7 +8,7 @@
 <title>Resumo da consulta</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="../shared/favicon.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../shared/config.js"></script>
@@ -16,7 +16,7 @@
 <style>
   :root{ --sage:#5C7A5E; --sage-dk:#33452F; --cream:#FBF5EA; --paper:#FFFDF8; --ink:#33452F; --muted:#4E5B59; --red:#A6452E; }
   *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--cream); color:var(--ink); font-family:'Inter', system-ui, sans-serif; line-height:1.55; }
+  body{ margin:0; background:var(--cream); color:var(--ink); font-family:var(--font-body); line-height:1.55; }
   .page{ max-width:760px; margin:0 auto; padding:1.5rem 1.1rem 3rem; }
   .sheet{ background:var(--paper); border-radius:20px; box-shadow:0 18px 40px -26px rgba(51,69,47,.45); padding:1.6rem 1.5rem 1.4rem; }
   @media(min-width:640px){ .sheet{ padding:2.2rem 2.4rem 1.8rem; } }
@@ -29,14 +29,14 @@
   .r-title{ text-align:right; }
   @media(max-width:560px){ .r-title{ text-align:left; } }
   .kicker{ font-family:'Montserrat',sans-serif; font-size:.62rem; letter-spacing:.16em; text-transform:uppercase; color:var(--sage); }
-  h1{ font-family:'Fraunces',serif; font-weight:600; margin:.15rem 0 .2rem; font-size:1.45rem; color:var(--muted); }
+  h1{ font-family:var(--font-head); font-weight:600; margin:.15rem 0 .2rem; font-size:1.45rem; color:var(--muted); }
   .meta{ font-family:'Montserrat',sans-serif; font-size:.74rem; color:var(--muted); opacity:.85; }
-  h2{ font-family:'Fraunces',serif; font-weight:600; font-size:1.12rem; color:var(--sage-dk); margin:1.6rem 0 .5rem; }
+  h2{ font-family:var(--font-head); font-weight:600; font-size:1.12rem; color:var(--sage-dk); margin:1.6rem 0 .5rem; }
   .text{ white-space:pre-line; font-size:1rem; overflow-wrap:anywhere; }
   .warn{ background:#F8E6DF; border-left:4px solid var(--red); border-radius:10px; padding:.85rem 1rem; color:#5E2A1D; white-space:pre-line; font-size:.95rem; }
   .next{ display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; background:#EEF3EC; border-radius:12px; padding:.85rem 1rem; }
   .next b{ font-size:1.02rem; }
-  .btn{ display:inline-block; background:var(--sage); color:#fff; text-decoration:none; border:none; border-radius:999px; padding:.5rem 1.05rem; font:500 .85rem 'Inter', sans-serif; cursor:pointer; }
+  .btn{ display:inline-block; background:var(--sage); color:#fff; text-decoration:none; border:none; border-radius:999px; padding:.5rem 1.05rem; font:500 .85rem var(--font-body); cursor:pointer; }
   .btn.ghost{ background:none; color:var(--sage-dk); border:1px solid #B9CDCB; }
   footer{ margin-top:1.8rem; padding-top:1rem; border-top:1px solid rgba(92,122,94,.2); font-size:.78rem; color:var(--muted); display:flex; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
   footer .who b{ font-family:'Arapey',serif; font-weight:400; font-size:1rem; margin-right:.35rem; }
@@ -45,6 +45,7 @@
   .msg{ text-align:center; padding:3rem 1rem; color:var(--muted); }
   @media print{ body{ background:#fff; } .page{ padding:0; } .sheet{ box-shadow:none; padding:0; } .actions{ display:none; } }
 </style>
+<link rel="stylesheet" href="../shared/theme.css">
 </head>
 <body>
 <div class="page"><div class="sheet" id="root"><div class="msg">A carregar…</div></div></div>

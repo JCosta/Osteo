@@ -16,7 +16,7 @@
 .ptc:hover{ border-color:var(--sky); transform:translateY(-1px); }
 .ptc .top{ display:flex; gap:.7rem; align-items:center; }
 .ptc .av{ width:40px; height:40px; border-radius:50%; background:#EEF1EA; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex:none; }
-.ptc .nm{ font-family:'Fraunces',serif; font-size:1.05rem; font-weight:600; line-height:1.2; }
+.ptc .nm{ font-family:var(--font-head); font-size:1.05rem; font-weight:600; line-height:1.2; }
 .ptc .mt{ font-size:.74rem; opacity:.72; }
 .ptc .mc{ font-size:.8rem; opacity:.85; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .ptc .ft{ display:flex; justify-content:space-between; gap:.5rem; flex-wrap:wrap; font-size:.72rem; border-top:1px solid rgba(185,205,203,.5); padding-top:.5rem; opacity:.9; }
@@ -50,14 +50,32 @@
 .tl .t{ line-height:1.35; }
 
 .anam-sec{ border:1px solid rgba(185,205,203,.8); border-radius:14px; padding:.9rem 1rem 1rem; margin-bottom:.9rem; background:#fff; }
-.anam-sec h4{ margin:0 0 .7rem; font-family:'Fraunces',serif; color:var(--sage); font-size:1rem; font-weight:600; }
-.save-bar{ position:sticky; bottom:0; background:linear-gradient(rgba(251,245,234,0), var(--cream) 30%); padding:1rem 0 .6rem; display:flex; gap:.6rem; justify-content:flex-end; align-items:center; z-index:5; }
+.anam-sec h4{ margin:0 0 .7rem; font-family:var(--font-head); color:var(--sage); font-size:1rem; font-weight:600; }
+/* secções recolhíveis */
+details.anam-sec{ padding:0; margin-bottom:.6rem; overflow:hidden; }
+details.anam-sec > summary{ list-style:none; cursor:pointer; display:flex; align-items:center; gap:.75rem; padding:.85rem 1.05rem; user-select:none; }
+details.anam-sec > summary::-webkit-details-marker{ display:none; }
+details.anam-sec > summary::before{ content:''; width:.5rem; height:.5rem; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(-45deg); transition:transform .15s; color:var(--muted, #5E6E67); flex:none; margin-left:.1rem; }
+details.anam-sec[open] > summary::before{ transform:rotate(45deg); }
+details.anam-sec > summary:hover{ background:var(--tint, #EAF0EC); }
+details.anam-sec > summary:focus-visible{ outline:2px solid var(--sage); outline-offset:-2px; }
+details.anam-sec[open] > summary{ border-bottom:1px solid var(--line, #E3E9E5); }
+.sec-t{ font-family:var(--font-head); font-weight:600; font-size:.98rem; color:var(--sage-dk); }
+.sec-n{ margin-left:auto; font-size:.72rem; color:var(--muted, #5E6E67); background:var(--tint, #EAF0EC); border-radius:999px; padding:.18rem .6rem; white-space:nowrap; }
+.sec-n.done{ color:#1F5A43; background:#DCEFE4; }
+.sec-n.empty{ background:transparent; border:1px dashed var(--sky); }
+.sec-n:empty{ display:none; }
+.sec-body{ padding:1rem 1.05rem 1.1rem; }
+.sec-tools{ display:flex; align-items:center; gap:.9rem; flex-wrap:wrap; font-size:.8rem; }
+@media(max-width:560px){ details.anam-sec > summary{ padding:.8rem .85rem; } .sec-body{ padding:.85rem; } .sec-n{ font-size:.68rem; } }
+@media print{ details.anam-sec > .sec-body{ display:block; } }
+.save-bar{ position:sticky; bottom:0; background:linear-gradient(rgba(244,246,243,0), var(--cream) 30%); padding:1rem 0 .6rem; display:flex; gap:.6rem; justify-content:flex-end; align-items:center; z-index:5; }
 .save-bar .st{ font-size:.78rem; margin-right:auto; opacity:.8; }
 
 .entry{ background:var(--paper); border-radius:14px; box-shadow:var(--shadow); padding:.9rem 1.1rem; margin-bottom:.8rem; border-left:4px solid var(--sky); }
 .entry.primeira{ border-left-color:var(--sage); } .entry.revisao{ border-left-color:#5C7FA6; } .entry.alta{ border-left-color:#E2985F; }
 .entry .eh{ display:flex; justify-content:space-between; gap:.6rem; align-items:flex-start; flex-wrap:wrap; }
-.entry .eh b{ font-family:'Fraunces',serif; font-size:1rem; }
+.entry .eh b{ font-family:var(--font-head); font-size:1rem; }
 .entry .meta{ font-size:.74rem; opacity:.7; }
 .entry .soap{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem 1.2rem; margin-top:.6rem; font-size:.83rem; }
 @media(max-width:640px){ .entry .soap{ grid-template-columns:1fr; } }

@@ -7,6 +7,9 @@ Management/
 ├── index.html                 Painel + login
 ├── shared/config.js           URL e chave pública do Supabase, nome da clínica
 ├── shared/auth.js             Sessão comum (todas as páginas exigem login de administradora)
+├── shared/theme.css           Tema (cores e tipo de letra Plus Jakarta Sans) — carregado por último em todas as páginas
+├── shared/brand.js            Barra superior com o logótipo, menu dos módulos e botão Sair
+├── shared/monitor.js          Monitorização de erros (Sentry), opcional e desligada por omissão
 ├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
 ├── shared/templates.js        Botão "📋 Modelos" (textos reutilizáveis) por cima dos campos de texto
 ├── shared/offline.js          Cópia local + fila de envio (gravar com Wi-Fi instável ou sem rede)
@@ -97,3 +100,24 @@ Sem `shared/config.js` preenchido, as Assimetrias Cranianas abrem em modo demons
 - O token do GitHub nunca chega ao browser. A Edge Function confirma que quem pede é administradora e só escreve ficheiros em `Vouchers/{clínica}/generated/*.html`.
 - Anamnese, diário clínico, avaliações, consentimentos e fotos têm as mesmas regras (só administradoras) e ficam na auditoria. Nada da ficha clínica aparece nos relatórios partilhados, exceto as medições cranianas e as notas para os pais.
 - Os pais só acedem ao relatório de assimetria craniana através de um link com token aleatório, validade e possibilidade de revogação. Esse link nunca mostra notas internas, contactos nem fotos.
+
+## Aspeto
+
+- **Tema:** as cores e o tipo de letra vivem em `shared/theme.css` (variáveis `--sage`, `--paper`, `--cream`, `--font-head`, `--font-body`…). Mudar o aspeto de todas as páginas = mudar esse ficheiro. Tipo de letra: *Plus Jakarta Sans*.
+- **Logótipo:** `shared/brand.js` desenha a barra de topo em todas as páginas da gestão (logótipo, menu Painel · Pacientes · Assimetrias Cranianas · Vales, utilizador e Sair). Não aparece na impressão. As páginas dos pais (`resumo.html`, `relatorio.html`) mantêm o seu cabeçalho próprio com o logótipo e as letras Arapey/Montserrat.
+- **Vales:** o desenho do vale gerado não muda — a pré-visualização é uma página à parte, com as suas próprias cores e letras.
+- **Dados e anamnese:** cada secção recolhe-se com um toque e mostra quantos campos estão preenchidos ("3 de 8 preenchidos"). Por omissão só *Identificação e contactos* fica aberta; o que abrir ou fechar fica lembrado neste dispositivo. Há *Expandir tudo* / *Recolher tudo*. Os campos de secções fechadas continuam a ser guardados normalmente.
+
+## Monitorização de erros (opcional)
+
+Desligada por omissão. Para receber um email quando algo falha no browser da Joana:
+
+1. Criar conta em sentry.io escolhendo **Data Storage Location: EU** (dados na UE).
+2. Criar um projeto *Browser JavaScript* e copiar o **DSN**.
+3. Colar o DSN em `shared/config.js` → `SENTRY_DSN: 'https://…'`.
+
+O que é enviado: só a mensagem técnica do erro, a página (sem parâmetros nem tokens) e o browser. **Não** é enviado: IP, cookies, gravação de ecrã, cliques, conteúdo de formulários, desempenho. Emails, telefones/NIF e tokens são apagados das mensagens antes de sair do browser (`beforeSend` em `shared/monitor.js`). Erros de rede quando o Wi-Fi cai são ignorados (a fila offline trata deles). As páginas dos pais não carregam a monitorização. O SDK é carregado com verificação de integridade (SRI).
+
+Avaliado e **não** usado:
+- **PostHog (análise de utilização / gravação de sessões):** com uma ou duas utilizadoras não há estatística útil, e a gravação de sessões só mascara campos de texto — nomes e dados clínicos mostrados no ecrã podiam sair. Não compensa o risco com dados de saúde.
+- **Vercel:** o plano gratuito é só para uso pessoal/não comercial; uso profissional exige o plano Pro pago. O GitHub Pages já serve bem um site estático.

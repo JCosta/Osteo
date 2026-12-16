@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="shared/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="shared/config.js"></script>
 <script src="shared/auth.js"></script>
@@ -23,11 +23,11 @@
     --shadow:0 14px 30px -22px rgba(51,69,47,.35);
   }
   *{ box-sizing:border-box; }
-  body{ margin:0; background:var(--cream); font-family:'Inter',sans-serif; color:var(--sage-dk); min-height:100vh; display:flex; flex-direction:column; }
+  body{ margin:0; background:var(--cream); font-family:var(--font-body); color:var(--sage-dk); min-height:100vh; display:flex; flex-direction:column; }
   header{ padding:3rem 1.5rem 1.5rem; text-align:center; }
   .logo{ width:132px; height:132px; display:block; margin:0 auto .9rem; filter:drop-shadow(0 10px 18px rgba(51,69,47,.18)); }
   @media(max-width:680px){ .logo{ width:108px; height:108px; } }
-  h1{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.8rem; margin:0; }
+  h1{ font-family:var(--font-head); color:var(--sage); font-weight:600; font-size:1.8rem; margin:0; }
   header p{ font-size:.9rem; opacity:.7; margin:.4rem 0 0; }
 
   main{ flex:1; width:100%; max-width:1120px; margin:0 auto; padding:1rem 1.5rem 3rem; }
@@ -51,7 +51,7 @@
     display:flex; flex-direction:column; gap:.9rem; border:1px solid transparent; transition:border-color .15s, transform .15s; text-decoration:none; color:inherit; }
   .module:hover{ border-color:var(--sky); transform:translateY(-2px); }
   .module .icon{ width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:1.5rem; }
-  .module h2{ font-family:'Fraunces',serif; color:var(--sage-dk); font-weight:600; font-size:1.35rem; margin:0; }
+  .module h2{ font-family:var(--font-head); color:var(--sage-dk); font-weight:600; font-size:1.35rem; margin:0; }
   .module p{ margin:0; font-size:.86rem; line-height:1.5; opacity:.8; }
   .module ul{ margin:0; padding-left:1.1rem; font-size:.8rem; line-height:1.6; opacity:.8; }
   .actions{ display:flex; gap:.5rem; flex-wrap:wrap; margin-top:auto; padding-top:.4rem; }
@@ -65,7 +65,7 @@
   .userbar button{ background:var(--paper); border:1px solid var(--sky); border-radius:999px; padding:.4rem .9rem; font-size:.75rem; cursor:pointer; color:var(--sage-dk); font-family:inherit; }
   @media(max-width:680px){ .userbar{ position:static; justify-content:center; margin-bottom:.5rem; } }
   .login{ max-width:380px; margin:1rem auto 3rem; background:var(--paper); border-radius:20px; padding:2rem; box-shadow:var(--shadow); }
-  .login h2{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; margin:0 0 .3rem; text-align:center; font-size:1.3rem; }
+  .login h2{ font-family:var(--font-head); color:var(--sage); font-weight:600; margin:0 0 .3rem; text-align:center; font-size:1.3rem; }
   .login p{ text-align:center; font-size:.82rem; opacity:.7; margin:0 0 1.4rem; }
   .login label{ display:flex; flex-direction:column; gap:.3rem; font-size:.78rem; font-weight:500; margin-bottom:.9rem; }
   .login input{ padding:.7rem .8rem; border:1px solid var(--sky); border-radius:10px; background:var(--cream); font-family:inherit; font-size:.95rem; color:var(--sage-dk); }
@@ -77,6 +77,9 @@
   .hidden{ display:none !important; }
   footer{ text-align:center; font-size:.72rem; opacity:.55; padding:1.5rem; }
 </style>
+<link rel="stylesheet" href="shared/theme.css">
+<script src="shared/monitor.js"></script>
+<script src="shared/brand.js" defer></script>
 </head>
 <body>
 <div class="userbar hidden" id="userbar"><span id="who"></span><a class="ub-link" href="Auditoria/">🛡 Auditoria</a><a class="ub-link" href="Definicoes/">⚙ Definições</a><button id="btn-logout">Sair</button></div>

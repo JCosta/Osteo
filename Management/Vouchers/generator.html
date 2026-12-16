@@ -6,7 +6,7 @@
 <title>Gerador de Vouchers</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
@@ -17,11 +17,11 @@
   }
   *{ box-sizing:border-box; }
   body{
-    margin:0; background:var(--cream); font-family:'Inter',sans-serif; color:var(--sage-dk);
+    margin:0; background:var(--cream); font-family:var(--font-body); color:var(--sage-dk);
     min-height:100vh;
   }
   header{ padding:2rem 1.5rem 1rem; text-align:center; position:relative; }
-  header h1{ font-family:'Fraunces',serif; color:var(--sage); font-weight:600; font-size:1.6rem; margin:0; }
+  header h1{ font-family:var(--font-head); color:var(--sage); font-weight:600; font-size:1.6rem; margin:0; }
   header p{ font-size:.85rem; opacity:.7; margin:.4rem 0 0; }
   .nav-link{
     position:absolute; top:2rem; right:1.5rem;
@@ -46,7 +46,7 @@
   label:first-of-type{ margin-top:0; }
   input, select{
     width:100%; padding:.7rem .85rem; border:1px solid var(--sky); border-radius:10px;
-    background:var(--cream); font-family:'Inter',sans-serif; font-size:.92rem; color:var(--sage-dk);
+    background:var(--cream); font-family:var(--font-body); font-size:.92rem; color:var(--sage-dk);
   }
   input:focus, select:focus{ outline:2px solid var(--apricot); outline-offset:1px; }
   .hint{ font-size:.72rem; opacity:.6; margin-top:.3rem; }
@@ -108,6 +108,9 @@
   }
   .link-out button:hover{ background:var(--sage-dk); }
 </style>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/monitor.js"></script>
+<script src="../shared/brand.js" defer></script>
 </head>
 <body>
 

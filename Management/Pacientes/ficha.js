@@ -174,15 +174,58 @@ function reviewModal(preset) {
 }
 
 /* ================= dados ================= */
+/* ---------- secções recolhíveis (Dados e anamnese) ----------
+ * Cada secção é um <details>: o cabeçalho mostra quantos campos estão preenchidos.
+ * O estado aberto/fechado fica guardado neste dispositivo. Por omissão só a
+ * identificação está aberta. Os campos continuam no formulário mesmo fechados. */
+const SEC_KEY = 'mgmt-anam-open';
+const secState = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '{}'); } catch (e) { return {}; } };
+const secSave = st => { try { localStorage.setItem(SEC_KEY, JSON.stringify(st)); } catch (e) { /* sem armazenamento: fica só nesta visita */ } };
+function secOpen(key, title) {
+  const st = secState(), open = key in st ? st[key] : key === 'ident';
+  return `<details class="anam-sec" data-sec="${esc(key)}"${open ? ' open' : ''}><summary><span class="sec-t">${esc(title)}</span><span class="sec-n"></span></summary><div class="sec-body">`;
+}
+function secFilled(d) {
+  const els = [...d.querySelectorAll('input[name], select[name], textarea[name]')].filter(el => !el.closest('.hidden'));
+  const names = [...new Set(els.map(el => el.name))];
+  const has = n => els.filter(el => el.name === n).some(el => (el.type === 'checkbox' || el.type === 'radio') ? el.checked : String(el.value || '').trim() !== '');
+  return [names.filter(has).length, names.length];
+}
+function secCount(root) {
+  (root || document).querySelectorAll('details.anam-sec').forEach(d => {
+    const [a, b] = secFilled(d), n = d.querySelector('.sec-n');
+    if (!n) return;
+    n.textContent = b ? `${a} de ${b} preenchido${b === 1 ? '' : 's'}` : '';
+    n.classList.toggle('done', b > 0 && a === b);
+    n.classList.toggle('empty', a === 0);
+  });
+}
+function secWire(root) {
+  root.querySelectorAll('details.anam-sec').forEach(d => {
+    if (d.dataset.wired) return;
+    d.dataset.wired = '1';
+    d.addEventListener('toggle', () => { const st = secState(); st[d.dataset.sec] = d.open; secSave(st); });
+    d.addEventListener('input', () => secCount(d.parentNode));
+    d.addEventListener('change', () => secCount(d.parentNode));
+  });
+  secCount(root);
+}
+function secAll(open) {
+  const st = secState();
+  document.querySelectorAll('#tab details.anam-sec').forEach(d => { d.open = open; st[d.dataset.sec] = open; });
+  secSave(st);
+}
+
 function tabDados() {
   const p = S.p;
   if (!S.draft) S.draft = Object.assign({}, S.anam);
   const g = (k, v) => esc(v == null ? '' : v);
   $('#tab').innerHTML = `
     <div class="toolbar"><p class="hint" style="margin:0;font-size:.8rem;opacity:.75">Perguntas para o perfil <b id="an-prof">${esc(PX.PROFILES[profile()].label)}</b>. Os campos vazios não aparecem em lado nenhum.</p>
-      <label class="chk" style="margin:0"><input type="checkbox" id="an-all" ${S.showAll ? 'checked' : ''}> Mostrar todas as secções</label></div>
+      <div class="sec-tools"><label class="chk" style="margin:0"><input type="checkbox" id="an-all" ${S.showAll ? 'checked' : ''}> Mostrar todas as secções</label>
+        <button type="button" class="linkbtn" id="sec-open">Expandir tudo</button><button type="button" class="linkbtn" id="sec-close">Recolher tudo</button></div></div>
 
-    <div class="anam-sec"><h4>Identificação e contactos</h4>
+    ${secOpen('ident', 'Identificação e contactos')}
       <form id="pd" class="form-grid">
         <label class="f full">Nome *<input name="name" required value="${g('', p.name)}"></label>
         <label class="f">Data de nascimento<input name="birth_date" type="date" value="${g('', p.birth_date)}" max="${todayISO()}"></label>
@@ -195,11 +238,11 @@ function tabDados() {
         <label class="f">Email<input name="email" type="email" value="${g('', p.email)}"></label>
         <label class="f">Profissão / escola<input name="occupation" value="${g('', p.occupation)}"></label>
       </form>
-    </div>
+    </div></details>
 
     <form id="an"></form>
 
-    <div class="anam-sec"><h4>Alertas, notas e acompanhamento</h4>
+    ${secOpen('notas', 'Alertas, notas e acompanhamento')}
       <form id="pe" class="form-grid">
         <label class="f full">Alertas clínicos <small>(aparecem no topo da ficha — ex.: alergias, contraindicações)</small><textarea name="alerts" rows="2">${g('', p.alerts)}</textarea></label>
         <label class="f full">Notas internas <small>(nunca aparecem em relatórios)</small><textarea name="notes" rows="3">${g('', p.notes)}</textarea></label>
@@ -207,7 +250,7 @@ function tabDados() {
         <label class="f asym-diag">Tipo de assimetria<select name="diagnosis">${Object.entries(PLG.DIAGNOSIS).map(([k, l]) => `<option value="${k}" ${k === (p.diagnosis || 'plagiocefalia') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
         <label class="chk full"><input type="checkbox" name="archived" ${p.archived ? 'checked' : ''}> Alta / arquivar (deixa de aparecer em “Em acompanhamento”)</label>
       </form>
-    </div>
+    </div></details>
 
     <div class="save-bar"><span class="st" id="an-st">${S.dirty ? 'Alterações por guardar.' : (Object.keys(S.anam || {}).length ? 'Guardado.' : 'Anamnese ainda não preenchida.')}</span>
       <button class="btn" id="pd-save">Guardar</button></div>
@@ -220,8 +263,9 @@ function tabDados() {
   const drawAnam = () => {
     const pr = curProfile();
     const secs = PX.ANAMNESIS.filter(x => PX.inProfile(x, pr, S.showAll));
-    $('#an').innerHTML = secs.map(x => `<div class="anam-sec"><h4>${esc(x.title)}</h4><div class="form-grid">
-      ${x.fields.filter(fl => PX.inProfile(fl, pr, S.showAll)).map(fl => field(fl, S.draft[fl.k])).join('')}</div></div>`).join('');
+    $('#an').innerHTML = secs.map(x => `${secOpen('a:' + x.title, x.title)}<div class="form-grid">
+      ${x.fields.filter(fl => PX.inProfile(fl, pr, S.showAll)).map(fl => field(fl, S.draft[fl.k])).join('')}</div></div></details>`).join('');
+    secWire($('#an'));
     $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
     $('#an-prof').textContent = PX.PROFILES[pr].label;
   };
@@ -231,10 +275,14 @@ function tabDados() {
     f.querySelectorAll('.minor').forEach(el => el.classList.toggle('hidden', !m));
     fe.querySelector('.asym-opt').classList.toggle('hidden', !['bebe', 'crianca'].includes(pr) && !fe.asymmetry_tracking.checked);
     fe.querySelector('.asym-diag').classList.toggle('hidden', !fe.asymmetry_tracking.checked);
+    secCount();
   };
   drawAnam(); sync();
+  secWire($('#tab'));
+  $('#sec-open').onclick = () => secAll(true);
+  $('#sec-close').onclick = () => secAll(false);
   const draft = PU.autosave([f, $('#an'), fe], `dados:${pid}`);
-  if (draft.restored) { keepDraft(); sync(); S.dirty = true; $('#an-st').textContent = 'Rascunho recuperado — por guardar.'; }
+  if (draft.restored) { keepDraft(); sync(); secCount(); S.dirty = true; $('#an-st').textContent = 'Rascunho recuperado — por guardar.'; }
   f.addEventListener('draft:discard', () => { S.dirty = false; S.draft = null; tabDados(); });
   ['#pd', '#an', '#pe'].forEach(sel => { $(sel).addEventListener('input', markDirty); $(sel).addEventListener('change', markDirty); });
   f.profile.onchange = () => { keepDraft(); drawAnam(); sync(); };   // o perfil muda as perguntas na hora
@@ -245,7 +293,7 @@ function tabDados() {
   $('#pd-save').onclick = async () => {
     const err = $('#pd-err'); err.textContent = '';
     const d = Object.assign(readForm(f), readForm(fe));
-    if (!d.name) { err.textContent = 'Indica o nome.'; f.name.focus(); return; }
+    if (!d.name) { err.textContent = 'Indica o nome.'; f.closest('details').open = true; f.name.focus(); return; }
     d.id = p.id;
     d.asymmetry_tracking = fe.asymmetry_tracking.checked; d.archived = fe.archived.checked;
     if (!d.asymmetry_tracking) delete d.diagnosis;

@@ -8,7 +8,7 @@
 <title>Relatório de Evolução Craniana</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@300;400;500;600&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Arapey&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" type="image/png" href="../shared/favicon.png">
 <link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
 <link rel="stylesheet" href="plg.css">
@@ -53,14 +53,14 @@
 
   .summary{ background:#F5F8F2; border-left:4px solid var(--sage); border-radius:8px; padding:.9rem 1.1rem; font-size:.88rem; }
   .summary p{ margin:.25rem 0; }
-  .summary .big{ font-family:'Fraunces',serif; font-size:1.08rem; color:var(--sage-dk); }
+  .summary .big{ font-family:var(--font-head); font-size:1.08rem; color:var(--sage-dk); }
 
   h2.sec{ font-size:1rem; margin:1.3rem 0 .6rem; padding-bottom:.25rem; border-bottom:1px solid rgba(185,205,203,.8); }
 
   .gauges{ display:grid; grid-template-columns:1fr 1fr; gap:1.2rem; }
   @media(max-width:640px){ .gauges{ grid-template-columns:1fr; } }
   .gauge .hd{ display:flex; justify-content:space-between; align-items:baseline; font-size:.8rem; margin-bottom:.35rem; }
-  .gauge .hd b{ font-family:'Fraunces',serif; font-size:1.3rem; }
+  .gauge .hd b{ font-family:var(--font-head); font-size:1.3rem; }
   .bar{ position:relative; display:flex; height:12px; border-radius:999px; overflow:visible; margin:1.3rem 0 .3rem; }
   .bar .seg{ height:100%; }
   .bar .seg:first-child{ border-radius:999px 0 0 999px; } .bar .seg:last-child{ border-radius:0 999px 999px 0; }
@@ -110,7 +110,7 @@
 
   .rcp{ font-size:.72rem; margin-top:.2rem; }
   .clin{ background:#F3F6FA; border-left:4px solid #5C7FA6; border-radius:8px; padding:.8rem 1.1rem; font-size:.84rem; margin-top:.8rem; }
-  .clin p{ margin:.2rem 0; } .clin .big{ font-family:'Fraunces',serif; font-size:1rem; }
+  .clin p{ margin:.2rem 0; } .clin .big{ font-family:var(--font-head); font-size:1rem; }
   table.hist.pro{ font-size:.7rem; } table.hist.pro th{ font-size:.55rem; }
   .units{ font-size:.62rem; opacity:.65; margin:.3rem 0 0; }
   .hidden{ display:none !important; }
@@ -121,7 +121,7 @@
   @media(max-width:640px){ .shape-wrap{ grid-template-columns:1fr; } }
   .baby-shape{ text-align:center; background:#F5F8F2; border-radius:12px; padding:.6rem .6rem .7rem; }
   .baby-shape svg{ width:150px; height:155px; display:block; margin:0 auto; }
-  .baby-shape .t{ font-family:'Fraunces',serif; font-size:.95rem; color:var(--sage-dk); font-weight:600; }
+  .baby-shape .t{ font-family:var(--font-head); font-size:.95rem; color:var(--sage-dk); font-weight:600; }
   .baby-shape .c{ font-size:.66rem; opacity:.75; line-height:1.35; margin-top:.3rem; }
   .legend{ display:flex; justify-content:center; gap:.8rem; font-size:.64rem; margin-top:.35rem; flex-wrap:wrap; }
   .legend i{ display:inline-block; width:16px; height:0; vertical-align:middle; margin-right:.25rem; }
@@ -153,6 +153,7 @@
     .pt{ grid-template-columns:repeat(4,1fr) !important; } .gauges, .r-charts, .gloss{ grid-template-columns:1fr 1fr !important; }
   }
 </style>
+<link rel="stylesheet" href="../shared/theme.css">
 </head>
 <body>
 <div class="toolbar-r no-print hidden" id="toolbar">

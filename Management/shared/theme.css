@@ -190,3 +190,10 @@ html.mgmt-ro .btn-edit, html.mgmt-ro .btn-remove, html.mgmt-ro .config-item-acti
 @media(min-width:1024px){ html.sn-collapsed .sn-badge{ position:absolute; top:.2rem; right:.35rem; min-width:1rem; height:1rem; font-size:.6rem; padding:0 .25rem; } }
 /* janelas (modais) por cima da barra de topo e do menu lateral */
 .modal-bg, .modal-backdrop, .overlay{ z-index:140 !important; }
+
+/* botão para a BUK (agenda externa): destacado a azul, com o ícone da buk.pt */
+.btn-buk{ display:inline-flex; align-items:center; gap:.45rem; padding:.48rem .9rem; border-radius:10px; font:inherit; font-size:.84rem; font-weight:600;
+  background:#E4EEFC; color:#1B4E9B; border:1px solid #B7CFF2; text-decoration:none; white-space:nowrap; transition:background .15s, box-shadow .15s; }
+.btn-buk:hover{ background:#D3E3FA; box-shadow:0 1px 4px rgba(27,78,155,.15); }
+.btn-buk:focus-visible{ outline:2px solid #1B4E9B; outline-offset:2px; }
+.btn-buk img{ width:18px; height:18px; border-radius:4px; flex:none; }

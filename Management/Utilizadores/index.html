@@ -47,6 +47,33 @@
   .pw-row{ display:flex; gap:.4rem; } .pw-row input{ flex:1; }
   .note{ font-size:.76rem; color:var(--muted); line-height:1.5; }
   .role-h{ display:flex; flex-direction:column; gap:.25rem; align-items:center; }
+  .people{ display:flex; flex-direction:column; gap:.5rem; }
+  .person{ display:flex; gap:.8rem; align-items:center; border:1px solid var(--line); border-radius:12px; padding:.7rem .85rem; }
+  .person.off{ opacity:.65; }
+  .pa{ width:40px; height:40px; border-radius:50%; background:var(--sage); color:#fff; font-weight:700; font-size:.8rem; display:flex; align-items:center; justify-content:center; flex:none; }
+  .person.me .pa{ background:#2F4F6B; }
+  .pb{ flex:1; min-width:0; } .pb b{ display:block; } .pb small{ color:var(--muted); font-size:.78rem; overflow-wrap:anywhere; }
+  .pt{ display:flex; gap:.3rem; flex-wrap:wrap; margin-top:.35rem; align-items:center; }
+  .lastin{ font-size:.7rem; color:var(--muted); }
+  .pact{ display:flex; gap:.35rem; flex-wrap:wrap; justify-content:flex-end; }
+  @media(max-width:760px){
+    .person{ flex-wrap:wrap; align-items:flex-start; }
+    .pact{ flex:1 0 100%; justify-content:flex-start; padding-left:calc(40px + .8rem); }
+    .tabs{ flex-wrap:nowrap; overflow-x:auto; padding-bottom:.2rem; -webkit-overflow-scrolling:touch; }
+    .tabs button{ flex:none; }
+    .panel{ padding:.9rem .85rem; }
+    .row-h .btn{ width:100%; }
+  }
+  /* matriz no telemóvel: uma pessoa (ou perfil) de cada vez */
+  .mx-m{ display:none; }
+  @media(max-width:760px){
+    .mx-wrap.has-m{ display:none; } .mx-m{ display:block; }
+    .mx-m .pick{ width:100%; padding:.6rem .7rem; border:1px solid #CFD9D4; border-radius:10px; font:inherit; font-size:.9rem; margin-bottom:.7rem; background:#fff; }
+    .mx-m .g{ font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#8A9892; margin:.9rem 0 .3rem; }
+    .mx-m .r{ display:flex; align-items:center; justify-content:space-between; gap:.7rem; padding:.5rem 0; border-bottom:1px solid var(--line); }
+    .mx-m .r b{ font-size:.84rem; font-weight:600; display:block; } .mx-m .r small{ font-size:.7rem; color:var(--muted); }
+    .mx-m .r .lv{ max-width:150px; flex:none; }
+  }
   .tabs .cnt{ display:inline-block; min-width:1.2rem; padding:0 .35rem; border-radius:999px; background:#C9773D; color:#fff; font-size:.7rem; margin-left:.25rem; }
   .rq{ display:flex; gap:1rem; align-items:flex-start; border:1px solid var(--line); border-radius:12px; padding:.8rem .95rem; margin-bottom:.55rem; font-size:.86rem; }
   .rq-b{ flex:1; min-width:0; } .rq-m{ font-size:.74rem; color:var(--muted); margin-top:.25rem; }
@@ -148,21 +175,35 @@
     }
     return out;
   }
+  /** Telemóvel: em vez da tabela larga, escolhe-se uma pessoa (ou perfil) e vê-se a lista de módulos. */
+  S.pick = { m: 0, r: 0 };
+  function mobileMx(kind, items, labelOf, cell, top) {
+    if (!items.length) return '';
+    const i = Math.min(S.pick[kind], items.length - 1), it = items[i];
+    let g = '', rows = '';
+    for (const mod of MODS) {
+      if (mod.group !== g) { g = mod.group; rows += `<div class="g">${esc(g)}</div>`; }
+      rows += `<div class="r"><div><b>${esc(mod.label)}</b>${mod.hint ? `<small>${esc(mod.hint)}</small>` : ''}</div>${cell(it, mod)}</div>`;
+    }
+    return `<div class="mx-m"><select class="pick" data-pick="${kind}" aria-label="Escolher">${items.map((x, j) => `<option value="${j}" ${j === i ? 'selected' : ''}>${esc(labelOf(x))}</option>`).join('')}</select>${top ? top(it) : ''}${rows}</div>`;
+  }
+  function wirePick(redraw) { $('#tabc').querySelectorAll('select.pick').forEach(sel => sel.onchange = () => { S.pick[sel.dataset.pick] = Number(sel.value); redraw(); }); }
   function renderMatrix() {
     const ms = S.members;
     $('#tabc').innerHTML = `<section class="panel">
       <div class="row-h"><div><h2>Matriz de acessos</h2><p class="sub" style="margin:0">Cada coluna é uma pessoa. O valor vem do perfil; mudar uma célula cria uma <b>exceção</b> só para essa pessoa (contorno amarelo).</p></div>
         <button class="btn" id="m-new">+ Novo utilizador</button></div>
-      ${ms.length ? `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mod">Módulo</th>${ms.map(m => `<th>${esc(m.display_name || m.email)}<small>${esc((roleOf(m) || {}).name || 'sem perfil')}${m.active ? '' : ' · desativado'}</small></th>`).join('')}</tr></thead>
+      ${ms.length ? `<div class="mx-wrap has-m"><table class="mx"><thead><tr><th class="mod">Módulo</th>${ms.map(m => `<th>${esc(m.display_name || m.email)}<small>${esc((roleOf(m) || {}).name || 'sem perfil')}${m.active ? '' : ' · desativado'}</small></th>`).join('')}</tr></thead>
         <tbody><tr class="grp"><td class="mod">Que pacientes vê</td>${ms.map(() => '<td></td>').join('')}</tr>
           <tr><td class="mod"><b>Pacientes visíveis</b><small>“só os seus”: os que a pessoa criou · “todos”: também os teus (ex.: receção)</small></td>${ms.map(m => `<td class="c">${scopeSel(m)}</td>`).join('')}</tr>
           ${rowsFor(ms, (m, mod) => { const v = eff(m, mod.key), o = m.overrides && mod.key in m.overrides; return lvSel(v, `data-u="${m.user_id}" data-k="${mod.key}" title="${o ? 'Exceção (o perfil diz: ' + LV[roleLv(roleOf(m), mod.key)] + ')' : 'Do perfil'}"`, mod, o ? 'ovr' : ''); })}</tbody></table></div>
+        ${mobileMx('m', ms, m => (m.display_name || m.email) + ' — ' + ((roleOf(m) || {}).name || 'sem perfil'), (m, mod) => { const v = eff(m, mod.key), o = m.overrides && mod.key in m.overrides; return lvSel(v, `data-u="${m.user_id}" data-k="${mod.key}" title="${o ? 'Exceção (o perfil diz: ' + LV[roleLv(roleOf(m), mod.key)] + ')' : 'Do perfil'}"`, mod, o ? 'ovr' : ''); }, m => `<div class="r"><div><b>Pacientes visíveis</b><small>só os seus / todos</small></div>${scopeSel(m)}</div>`)}
         <div class="legend"><span><i style="background:#E3F1E9"></i>Escrita — ver e alterar</span><span><i style="background:#EEF3F8"></i>Leitura — só ver</span><span><i style="background:#FAFAFA;border:1px solid #ddd"></i>Sem acesso — não aparece</span><span><i style="background:#fff;box-shadow:0 0 0 2px #E8B04A"></i>Exceção à regra do perfil</span></div>`
         : `<div class="msg">Ainda não há outros utilizadores. Tu (administradora) tens acesso total.<br><br><button class="btn" id="m-new2">+ Criar o primeiro utilizador</button></div>`}
       <p class="note" style="margin-top:.9rem">A administradora tem sempre acesso total e é a única que vê esta página. “Modelos de texto” e “Contactos profissionais” podem ser usados por todos; o módulo Definições controla quem os altera. Apagar uma ficha de paciente inteira é só da administradora.</p>
     </section>`;
     ['#m-new', '#m-new2'].forEach(s => { const b = $(s); if (b) b.onclick = newUser; });
-    wireScope();
+    wireScope(); wirePick(renderMatrix);
     $('#tabc').querySelectorAll('select.lv[data-u]').forEach(sel => sel.onchange = async () => {
       const m = S.members.find(x => x.user_id === sel.dataset.u), k = sel.dataset.k;
       const ov = Object.assign({}, m.overrides || {});
@@ -176,45 +217,43 @@
 
   /* ---------- pessoas ---------- */
   function renderPeople() {
+    const n = m => Object.keys(m.overrides || {}).length;
     $('#tabc').innerHTML = `<section class="panel">
       <div class="row-h"><h2>Pessoas com acesso</h2><button class="btn" id="m-new">+ Novo utilizador</button></div>
       ${S.info === null ? `<p class="ro-note">⚠ ${esc(S.fnErr)} Sem ela não é possível criar contas nem mudar palavras-passe daqui; as permissões funcionam na mesma.</p>` : ''}
       <p class="note" style="margin:.2rem 0 .8rem"><button type="button" class="btn ghost sm" id="fn-ping">Testar ligação à função de contas</button> <span id="fn-ping-r"></span></p>
-      <table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Pacientes</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead><tbody>
-        <tr><td class="nm"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small></td><td data-l="Perfil"><span class="tag admin">Administradora</span></td><td data-l="Pacientes">todos</td><td data-l="Estado">Ativa</td><td data-l="Última entrada">agora</td><td class="acts"><small class="note">acesso total</small></td></tr>
-        ${S.members.map(m => `<tr data-u="${m.user_id}">
-          <td class="nm"><b>${esc(m.display_name || '—')}</b><small>${esc(m.email)}</small></td>
-          <td data-l="Perfil"><select class="lv role" data-u="${m.user_id}" style="max-width:220px"><option value="">— sem perfil —</option>${S.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
-            ${Object.keys(m.overrides || {}).length ? `<small class="note"> + ${Object.keys(m.overrides).length} exceç${Object.keys(m.overrides).length === 1 ? 'ão' : 'ões'}</small>` : ''}</td>
-          <td data-l="Pacientes">${scopeSel(m)}</td>
-          <td data-l="Estado">${m.active ? '<span class="tag">Ativo</span>' : '<span class="tag off">Desativado</span>'}</td>
-          <td data-l="Última entrada">${S.info && S.info[m.user_id] ? fmt(S.info[m.user_id].last_sign_in_at) : '—'}</td>
-          <td class="acts"><button class="btn ghost sm" data-a="pw">Palavra-passe</button> <button class="btn ghost sm" data-a="act">${m.active ? 'Desativar' : 'Reativar'}</button> <button class="btn danger sm" data-a="del">Apagar</button></td></tr>`).join('')}
-      </tbody></table>
+      <div class="people">
+        <div class="person me"><div class="pa">EU</div><div class="pb"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small>
+          <div class="pt"><span class="tag admin">Administradora</span><span class="tag">todos os pacientes</span><span class="tag">acesso total</span></div></div></div>
+        ${S.members.map(m => `<div class="person ${m.active ? '' : 'off'}" data-u="${m.user_id}">
+          <div class="pa">${esc((m.display_name || m.email).split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase())}</div>
+          <div class="pb"><b>${esc(m.display_name || '—')}</b><small>${esc(m.email)}</small>
+            <div class="pt"><span class="tag">${esc((roleOf(m) || {}).name || 'sem perfil')}${n(m) ? ` + ${n(m)} exceç${n(m) === 1 ? 'ão' : 'ões'}` : ''}</span>
+              <span class="tag">${m.patient_scope === 'todos' ? '👥 todos os pacientes' : '🔒 só os seus pacientes'}</span>
+              ${m.active ? '<span class="tag">Ativo</span>' : '<span class="tag off">Desativado</span>'}
+              <span class="lastin">última entrada: ${S.info && S.info[m.user_id] ? fmt(S.info[m.user_id].last_sign_in_at) : '—'}</span></div></div>
+          <div class="pact"><button class="btn sm" data-a="edit">Editar</button><button class="btn ghost sm" data-a="pw">Palavra-passe</button>
+            <button class="btn ghost sm" data-a="act">${m.active ? 'Desativar' : 'Reativar'}</button><button class="btn danger sm" data-a="del">Apagar</button></div>
+        </div>`).join('')}
+      </div>
       <p class="note" style="margin-top:.8rem"><b>Desativar</b> corta o acesso de imediato e guarda o histórico (recomendado quando alguém sai). <b>Apagar</b> remove a conta; os registos que criou ficam, e a auditoria continua a mostrar quem os fez.</p>
     </section>`;
     $('#m-new').onclick = newUser;
-    wireScope();
     $('#fn-ping').onclick = async () => {
       const r = $('#fn-ping-r'); r.textContent = 'A testar…';
       try { const x = await fn({ action: 'ping' }); r.textContent = `✓ A função funciona (chave ${x.key}; ${x.members} utilizador${x.members === 1 ? '' : 'es'}).`; }
       catch (e) { r.textContent = '✕ ' + e.message; }
     };
-    $('#tabc').querySelectorAll('select.role').forEach(sel => sel.onchange = async () => {
-      const { error } = await sb.from('osteo_members').update({ role_id: sel.value || null }).eq('user_id', sel.dataset.u);
-      if (error) return toast(MGMT.friendly(error));
-      S.members.find(x => x.user_id === sel.dataset.u).role_id = sel.value || null; toast('Perfil atualizado'); renderPeople();
-    });
-    $('#tabc').querySelectorAll('tr[data-u] button').forEach(b => b.onclick = async () => {
-      const m = S.members.find(x => x.user_id === b.closest('tr').dataset.u), who = m.display_name || m.email;
+    $('#tabc').querySelectorAll('.person[data-u] button').forEach(b => b.onclick = async () => {
+      const m = S.members.find(x => x.user_id === b.closest('.person').dataset.u), who = m.display_name || m.email;
       try {
-        if (b.dataset.a === 'act') {
+        if (b.dataset.a === 'edit') editUser(m);
+        else if (b.dataset.a === 'act') {
           if (m.active && !confirm(`Desativar ${who}? Deixa de conseguir entrar a partir de agora.`)) return;
           const { error } = await sb.from('osteo_members').update({ active: !m.active }).eq('user_id', m.user_id); if (error) throw error;
           m.active = !m.active; toast(m.active ? `${who} reativado` : `${who} desativado`); renderPeople();
         } else if (b.dataset.a === 'pw') {
-          const pw = genPw();
-          const v = prompt(`Nova palavra-passe provisória para ${who} (mín. 10 caracteres). Envia-a por um canal seguro e pede para a mudar.`, pw);
+          const v = prompt(`Nova palavra-passe provisória para ${who} (mín. 10 caracteres). Envia-a por um canal seguro e pede para a mudar.`, genPw());
           if (!v) return;
           await fn({ action: 'password', user_id: m.user_id, password: v }); toast('Palavra-passe alterada');
         } else if (b.dataset.a === 'del') {
@@ -224,6 +263,37 @@
       } catch (e) { toast(e.fromFunction ? e.message : MGMT.friendly(e)); }
     });
   }
+  /** Editar nome, email de acesso, perfil, pacientes visíveis e estado. */
+  function editUser(m) {
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = `<form class="modal" autocomplete="off"><h3>Editar ${esc(m.display_name || m.email)}</h3>
+      <div class="grid2"><label class="f">Nome<input name="display_name" maxlength="80" value="${esc(m.display_name || '')}"></label>
+      <label class="f">Email de acesso *<input name="email" type="email" required value="${esc(m.email)}"><small>muda o email com que a pessoa entra</small></label></div>
+      <div class="grid2" style="margin-top:.7rem"><label class="f">Perfil<select name="role_id"><option value="">— sem perfil —</option>${S.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f">Pacientes visíveis<select name="scope"><option value="proprios" ${m.patient_scope !== 'todos' ? 'selected' : ''}>🔒 Só os seus</option><option value="todos" ${m.patient_scope === 'todos' ? 'selected' : ''}>👥 Todos</option></select></label></div>
+      <label class="f" style="margin-top:.7rem;flex-direction:row;align-items:center;gap:.5rem;font-weight:500"><input type="checkbox" name="active" ${m.active ? 'checked' : ''} style="width:auto"> Conta ativa (pode entrar)</label>
+      <div class="err"></div>
+      <div class="acts"><button type="button" class="btn ghost" id="eu-c">Cancelar</button><button class="btn">Guardar</button></div></form>`;
+    document.body.appendChild(bg);
+    const f = bg.querySelector('form'), err = bg.querySelector('.err');
+    bg.querySelector('#eu-c').onclick = () => bg.remove();
+    f.display_name.focus();
+    f.onsubmit = async e => {
+      e.preventDefault(); err.textContent = '';
+      const email = f.email.value.trim().toLowerCase(), name = f.display_name.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'Email inválido.'; return; }
+      if (f.scope.value === 'todos' && m.patient_scope !== 'todos' && !confirm(`${name || email} passa a ver as fichas de TODOS os pacientes (incluindo os teus). Confirmas?`)) return;
+      const btn = f.querySelector('.acts .btn:not(.ghost)'); btn.disabled = true;
+      try {
+        // nome e email passam pela função (o email de acesso é da conta, não só da lista)
+        if (email !== m.email || name !== (m.display_name || '')) await fn({ action: 'update', user_id: m.user_id, email, display_name: name });
+        const patch = { role_id: f.role_id.value || null, patient_scope: f.scope.value, active: f.active.checked };
+        const { error } = await sb.from('osteo_members').update(patch).eq('user_id', m.user_id); if (error) throw error;
+        Object.assign(m, patch, { email, display_name: name || null });
+        bg.remove(); toast('Dados atualizados'); render();
+      } catch (ex) { err.textContent = ex.fromFunction ? ex.message : MGMT.friendly(ex); btn.disabled = false; }
+    };
+  }
 
   /* ---------- perfis ---------- */
   function renderRoles() {
@@ -231,11 +301,13 @@
     $('#tabc').innerHTML = `<section class="panel">
       <div class="row-h"><div><h2>Perfis</h2><p class="sub" style="margin:0">Um perfil é um conjunto de acessos reutilizável. Mudar um perfil muda logo todas as pessoas que o têm (exceto nas suas exceções).</p></div>
         <button class="btn" id="r-new">+ Novo perfil</button></div>
-      <div class="mx-wrap"><table class="mx"><thead><tr><th class="mod">Módulo</th>${S.roles.map(r => `<th><div class="role-h">${esc(r.name)}<small>${used(r.id)} pessoa${used(r.id) === 1 ? '' : 's'}</small>
+      <div class="mx-wrap has-m"><table class="mx"><thead><tr><th class="mod">Módulo</th>${S.roles.map(r => `<th><div class="role-h">${esc(r.name)}<small>${used(r.id)} pessoa${used(r.id) === 1 ? '' : 's'}</small>
         <span><button class="linkbtn" data-ren="${r.id}">renomear</button> · <button class="linkbtn" data-del="${r.id}">apagar</button></span></div></th>`).join('')}</tr></thead>
         <tbody>${rowsFor(S.roles, (r, mod) => lvSel(roleLv(r, mod.key), `data-r="${r.id}" data-k="${mod.key}"`, mod))}</tbody></table></div>
+      ${mobileMx('r', S.roles, r => r.name + ' (' + used(r.id) + ')', (r, mod) => lvSel(roleLv(r, mod.key), `data-r="${r.id}" data-k="${mod.key}"`, mod), r => `<div class="r"><div><b>${esc(r.name)}</b><small>${used(r.id)} pessoa(s)</small></div><span><button class="linkbtn" data-ren="${r.id}">renomear</button> · <button class="linkbtn" data-del="${r.id}">apagar</button></span></div>`)}
       ${S.roles.some(r => r.description) ? `<ul class="note" style="margin:.8rem 0 0;padding-left:1.1rem">${S.roles.filter(r => r.description).map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.description)}</li>`).join('')}</ul>` : ''}
     </section>`;
+    wirePick(renderRoles);
     $('#r-new').onclick = async () => {
       const name = (prompt('Nome do novo perfil (ex.: Estagiária):') || '').trim(); if (!name) return;
       const { data, error } = await sb.from('osteo_roles').insert({ name, perms: {} }).select().single();

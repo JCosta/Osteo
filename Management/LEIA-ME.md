@@ -202,3 +202,8 @@ Como “Partilhar” no Jira: na ficha, botão **👥 Partilhar** (e painel *Par
 ## Dados de exemplo
 
 Os scripts `supabase/exemplo-*.sql` criam pacientes e lembretes fictícios com ids reservados (`00000000-0000-4000-8000-…`). Em **Pacientes** e nos **Lembretes** do painel ficam **escondidos por omissão**; um filtro (*Sem exemplos* / *Com exemplos* / *Só exemplos*) mostra-os quando for preciso, e a escolha fica lembrada neste dispositivo. Para os apagar de vez, ver o fim de cada script de exemplo.
+
+## Lista de pacientes e nova sessão
+
+- **Lista de pacientes:** uma linha por paciente — *Nome* (com marcas pequenas: ⚠ alerta, ◐ assimetria, Alta, exemplo, 👥 partilhada, 👤 de outra profissional), *Perfil* (Bebé, Criança, Adolescente, Grávida, Adulto), *Idade* (corrigida nos prematuros), *Nascimento*, *Clínica* e *Última consulta* (com a revisão, se estiver atrasada ou nos próximos 7 dias). Clicar no título de uma coluna ordena; clicar outra vez inverte. No telemóvel cada paciente ocupa duas a três linhas compactas.
+- **Nova sessão / editar sessão:** cada bloco (Data, tipo e clínica · Motivo e encaminhamento · Subjetivo · Objetivo · Tratamento · Resposta · Plano · Próxima revisão) recolhe-se com um toque e mostra se está preenchido. *Expandir tudo* / *Recolher tudo* no topo. O que fica aberto ou fechado é lembrado neste dispositivo; os campos de blocos fechados são guardados na mesma.

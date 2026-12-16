@@ -72,12 +72,15 @@
         <option value="name">Ordenar: nome</option>
         <option value="recent">Ordenar: última consulta</option>
         <option value="review">Ordenar: próxima revisão</option>
+        <option value="age">Ordenar: idade</option>
+        <option value="profile">Ordenar: perfil</option>
+        <option value="clinic">Ordenar: clínica</option>
       </select>
     </div>
     <input class="search" id="search" type="search" placeholder="Procurar nome, contacto, queixa…">
   </div>
 
-  <div id="list" class="pt-grid"></div>
+  <div id="list" class="pt-list"></div>
 </section>
 
 <script>
@@ -96,7 +99,8 @@ let patients = [], clinics = [], filter = 'active';
   Object.entries(PX.PROFILES).forEach(([k, p]) => $('#f-profile').insertAdjacentHTML('beforeend', `<option value="${k}">${p.icon} ${esc(p.label)}</option>`));
   try { clinics = await PD.clinics(); } catch (e) { clinics = []; }
   clinics.forEach(c => $('#f-clinic').insertAdjacentHTML('beforeend', `<option value="${esc(c.id)}">${esc(c.name)}</option>`));
-  ['#f-profile', '#f-clinic', '#f-sort'].forEach(s => $(s).onchange = render);
+  ['#f-profile', '#f-clinic'].forEach(s => $(s).onchange = render);
+  $('#f-sort').onchange = () => { sortDesc = false; render(); };
   $('#f-ex').onchange = () => { MGMT.exampleMode('pacientes', $('#f-ex').value); render(); };
   // quem vê pacientes de outras profissionais (administradora ou "todos") escolhe de quem
   const acc = MGMT.access || {};
@@ -129,7 +133,7 @@ async function load(){
   render();
 }
 
-let owners = {}, sharedWithMe = {};
+let owners = {}, sharedWithMe = {}, sortDesc = false;
 function mineFilter(){
   const sel = $('#f-owner'), acc = MGMT.access || {}, me = acc.uid;
   if (!MGMT.configured || sel.classList.contains('hidden') || !me) return () => true;
@@ -160,33 +164,51 @@ function render(){
     (!prof || (p.profile || 'bebe') === prof) &&
     (!cl || p.usual_clinic_id === cl) &&
     (!q || [p.name, p.guardian_name, p.guardian_contact, p.phone, p.email, p.main_complaint, p.diagnosis].join(' ').toLowerCase().includes(q)));
+  // ordenação: lista em cima ou clique no título da coluna (clicar de novo inverte)
+  const PORD = Object.keys(PX.PROFILES);
+  const cmp = {
+    name: (a, b) => a.name.localeCompare(b.name, 'pt'),
+    recent: (a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''),
+    review: (a, b) => (a.next_review_date || '9999').localeCompare(b.next_review_date || '9999'),
+    age: (a, b) => (b.birth_date || '').localeCompare(a.birth_date || ''),          // mais novos primeiro
+    profile: (a, b) => PORD.indexOf(a.profile || 'bebe') - PORD.indexOf(b.profile || 'bebe') || a.name.localeCompare(b.name, 'pt'),
+    clinic: (a, b) => (a.usual_clinic_name || '~').localeCompare(b.usual_clinic_name || '~', 'pt') || a.name.localeCompare(b.name, 'pt'),
+  };
   const sort = $('#f-sort').value;
-  if (sort === 'recent') list.sort((a, b) => (b.last_visit || '').localeCompare(a.last_visit || ''));
-  else if (sort === 'review') list.sort((a, b) => (a.next_review_date || '9999').localeCompare(b.next_review_date || '9999'));
-  else list.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
+  list.sort(cmp[sort] || cmp.name);
+  if (sortDesc) list.reverse();
 
   if (!list.length) {
-    $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1">${base.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
+    $('#list').innerHTML = `<div class="empty">${base.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
     return;
   }
-  $('#list').innerHTML = list.map(p => {
-    const pr = PX.PROFILES[p.profile || 'bebe'] || PX.PROFILES.adulto;
-    const complaint = p.main_complaint || p.diagnosis || '';
-    return `<article class="ptc" data-id="${esc(p.id)}" tabindex="0">
-      <div class="top"><div class="av">${pr.icon}</div><div style="min-width:0">
-        <div class="nm">${esc(p.name)}</div>
-        <div class="mt">${esc(pr.label)}${p.birth_date ? ' · ' + age(p.birth_date, null, p.gestation_weeks) : ''}${p.usual_clinic_name ? ' · ' + esc(p.usual_clinic_name) : ''}</div></div></div>
-      ${complaint ? `<div class="mc">${esc(complaint)}</div>` : ''}
-      <div style="display:flex;gap:.3rem;flex-wrap:wrap">
-        ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
-        ${p.alerts ? '<span class="tag alert">⚠ Alerta</span>' : ''}
-        ${p.archived ? '<span class="tag">Alta</span>' : ''}
-        ${sharedWithMe[p.id] ? `<span class="tag shared" title="Partilhada contigo">👥 ${esc(sharedWithMe[p.id].shared_by || 'Partilhada')} · ${sharedWithMe[p.id].level === 'write' ? 'editar' : 'só ver'}</span>`
-          : p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id] ? `<span class="tag owner">👤 ${esc(owners[p.owner_id])}</span>` : ''}
-      </div>
-      <div class="ft"><span>${p.last_visit ? 'Última consulta ' + fmtDate(p.last_visit) : 'Sem consultas registadas'}</span>${reviewBadge(p.next_review_date)}</div>
-    </article>`;
-  }).join('');
+  const th = (k, l, cls) => `<th class="${cls || ''}" ${k ? `aria-sort="${sort === k ? (sortDesc ? 'descending' : 'ascending') : 'none'}"` : ''}>${k ? `<button type="button" data-sort="${k}">${l}${sort === k ? `<span class="ar">${sortDesc ? '▲' : '▼'}</span>` : ''}</button>` : l}</th>`;
+  $('#list').innerHTML = `<div class="pt-count">${list.length} paciente${list.length === 1 ? '' : 's'}</div>
+    <table class="pt-tbl"><thead><tr>${th('name', 'Nome', 'c-nm')}${th('profile', 'Perfil', 'c-pf')}${th('age', 'Idade', 'c-ag')}<th class="c-bd">Nascimento</th>${th('clinic', 'Clínica', 'c-cl')}${th('recent', 'Última consulta', 'c-lv')}</tr></thead>
+    <tbody>${list.map(p => {
+      const pr = PX.PROFILES[p.profile || 'bebe'] || PX.PROFILES.adulto;
+      const sh = sharedWithMe[p.id], other = !sh && p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id];
+      const tags = [
+        p.alerts ? `<span class="mini alert" title="${esc(p.alerts)}">⚠</span>` : '',
+        p.asymmetry_tracking ? '<span class="mini asym" title="Acompanha assimetria craniana">◐</span>' : '',
+        p.archived ? '<span class="mini">Alta</span>' : '',
+        MGMT.isExample(p.id) ? '<span class="mini">exemplo</span>' : '',
+        sh ? `<span class="mini shared" title="Partilhada contigo por ${esc(sh.shared_by || '')}">👥 ${sh.level === 'write' ? 'editar' : 'só ver'}</span>` : '',
+        other ? `<span class="mini owner">👤 ${esc(owners[p.owner_id])}</span>` : '',
+      ].join('');
+      return `<tr class="ptc" data-id="${esc(p.id)}" tabindex="0" aria-label="Abrir a ficha de ${esc(p.name)}">
+        <td class="c-nm"><span class="nm">${esc(p.name)}</span>${tags}</td>
+        <td class="c-pf"><span class="pf pf-${esc(p.profile || 'bebe')}">${pr.icon} ${esc(pr.label)}</span></td>
+        <td class="c-ag" data-bd="${p.birth_date ? 'nasc. ' + fmtDate(p.birth_date) : ''}">${p.birth_date ? esc(age(p.birth_date, null, p.gestation_weeks)) : '—'}</td>
+        <td class="c-bd">${p.birth_date ? fmtDate(p.birth_date) : '—'}</td>
+        <td class="c-cl">${p.usual_clinic_name ? esc(p.usual_clinic_name) : '<span class="dim">—</span>'}</td>
+        <td class="c-lv">${p.last_visit ? fmtDate(p.last_visit) : '<span class="dim">sem consultas</span>'}${p.next_review_date && !p.archived && daysBetween(todayISO(), p.next_review_date) <= 7 ? '<br>' + reviewBadge(p.next_review_date) : ''}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  document.querySelectorAll('.pt-tbl th button').forEach(b => b.onclick = () => {
+    const k = b.dataset.sort;
+    if ($('#f-sort').value === k) sortDesc = !sortDesc; else { $('#f-sort').value = k; sortDesc = false; }
+    render();
+  });
   document.querySelectorAll('.ptc').forEach(el => {
     const go = () => location.href = 'ficha.html?id=' + encodeURIComponent(el.dataset.id);
     el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter') go(); };

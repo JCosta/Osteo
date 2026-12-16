@@ -380,8 +380,8 @@ function reviewModal(preset) {
 const SEC_KEY = 'mgmt-anam-open';
 const secState = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || '{}'); } catch (e) { return {}; } };
 const secSave = st => { try { localStorage.setItem(SEC_KEY, JSON.stringify(st)); } catch (e) { /* sem armazenamento: fica só nesta visita */ } };
-function secOpen(key, title) {
-  const st = secState(), open = key in st ? st[key] : key === 'ident';
+function secOpen(key, title, defOpen) {
+  const st = secState(), open = key in st ? st[key] : (defOpen !== undefined ? defOpen : key === 'ident');
   return `<details class="anam-sec" data-sec="${esc(key)}"${open ? ' open' : ''}><summary><span class="sec-t">${esc(title)}</span><span class="sec-n"></span></summary><div class="sec-body">`;
 }
 function secFilled(d) {
@@ -394,7 +394,7 @@ function secCount(root) {
   (root || document).querySelectorAll('details.anam-sec').forEach(d => {
     const [a, b] = secFilled(d), n = d.querySelector('.sec-n');
     if (!n) return;
-    n.textContent = b ? `${a} de ${b} preenchido${b === 1 ? '' : 's'}` : '';
+    n.textContent = !b ? '' : b === 1 ? (a ? 'preenchido' : 'vazio') : `${a} de ${b} preenchidos`;
     n.classList.toggle('done', b > 0 && a === b);
     n.classList.toggle('empty', a === 0);
   });
@@ -409,9 +409,9 @@ function secWire(root) {
   });
   secCount(root);
 }
-function secAll(open) {
+function secAll(open, root) {
   const st = secState();
-  document.querySelectorAll('#tab details.anam-sec').forEach(d => { d.open = open; st[d.dataset.sec] = open; });
+  (root || document.querySelector('#tab')).querySelectorAll('details.anam-sec').forEach(d => { d.open = open; st[d.dataset.sec] = open; });
   secSave(st);
 }
 
@@ -656,24 +656,33 @@ function sessionModal(s) {
     if (!s.referred_by && S.p.referred_by) s.referred_by = S.p.referred_by;
   }
   const reasonFields = PX.SESSION_REASON.filter(f => PX.inProfile(f, profile(), false) || s[f.k]);
+  // cada bloco recolhe-se (estado lembrado neste dispositivo; por omissão só o primeiro aberto)
+  const SOAP_T = { subjective: 'Subjetivo', objective: 'Objetivo', treatment: 'Tratamento', response: 'Resposta ao tratamento', plan: 'Plano e indicações para casa' };
+  const card = (key, title, inner, open) => `${secOpen('s:' + key, title, open)}<div class="form-grid">${inner}</div></div></details>`;
   const bg = openModal(`<h3>${isNew ? 'Nova sessão' : 'Editar sessão'}</h3>
     <p class="hint">${esc(S.p.name)} — notas clínicas internas (não aparecem nos relatórios dos pais).</p>
-    <form id="sf" class="form-grid">
-      <label class="f">Data<input type="date" name="session_date" value="${esc(s.session_date)}" required></label>
-      <label class="f">Tipo<select name="session_type">${Object.entries(PX.SESSION_TYPES).map(([k, l]) => `<option value="${k}" ${k === s.session_type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label class="f full">Clínica<select name="clinic_id">${clinicOptions(s.clinic_id)}</select></label>
-      <fieldset class="full"><legend>Motivo e encaminhamento</legend><div class="form-grid">${reasonFields.map(f => field(f, s[f.k])).join('')}</div></fieldset>
-      ${SOAP.map(([k, l]) => `<label class="f full">${esc(l)}<textarea name="${k}" rows="${k === 'subjective' || k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`).join('')}
-      ${isNew ? `<label class="f full">Próxima revisão<select name="review"><option value="">Não marcar agora</option>${[1, 2, 3, 4, 6, 8, 12].map(w => `<option value="${w}">Daqui a ${w} semana${w > 1 ? 's' : ''}</option>`).join('')}</select><small>Cria um lembrete automático no painel.</small></label>` : ''}
+    <div class="sec-tools" style="justify-content:flex-end;margin:-.3rem 0 .6rem"><button type="button" class="linkbtn" id="sf-open">Expandir tudo</button><button type="button" class="linkbtn" id="sf-close">Recolher tudo</button></div>
+    <form id="sf" class="sess-secs">
+      ${card('base', 'Data, tipo e clínica', `
+        <label class="f">Data<input type="date" name="session_date" value="${esc(s.session_date)}" required></label>
+        <label class="f">Tipo<select name="session_type">${Object.entries(PX.SESSION_TYPES).map(([k, l]) => `<option value="${k}" ${k === s.session_type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="f full">Clínica<select name="clinic_id">${clinicOptions(s.clinic_id)}</select></label>`, true)}
+      ${card('motivo', 'Motivo e encaminhamento', reasonFields.map(f => field(f, s[f.k])).join(''), true)}
+      ${SOAP.map(([k, l]) => card(k, SOAP_T[k] || l, `<label class="f full"><small>${esc(l)}</small><textarea name="${k}" rows="${k === 'subjective' || k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`, true)).join('')}
+      ${isNew ? card('revisao', 'Próxima revisão', `<label class="f full">Quando<select name="review"><option value="">Não marcar agora</option>${[1, 2, 3, 4, 6, 8, 12].map(w => `<option value="${w}">Daqui a ${w} semana${w > 1 ? 's' : ''}</option>`).join('')}</select><small>Cria um lembrete automático no painel.</small></label>`, true) : ''}
     </form>
     <div class="modal-error" id="sf-err"></div>
     <div class="modal-actions"><button class="btn ghost" id="sf-c">Cancelar</button><button class="btn" id="sf-ok">Guardar sessão</button></div>`, { wide: true });
   bg.querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
+  secWire(bg.querySelector('#sf'));
+  bg.querySelector('#sf-open').onclick = () => secAll(true, bg);
+  bg.querySelector('#sf-close').onclick = () => secAll(false, bg);
   const draft = PU.autosave(bg.querySelector('#sf'), `sessao:${pid}:${s.id || 'nova'}`);
+  if (draft.restored) secCount(bg);
   bg.querySelector('#sf-c').onclick = closeModal;
   bg.querySelector('#sf-ok').onclick = async () => {
     const f = bg.querySelector('#sf'), d = readForm(f), weeks = d.review; delete d.review;
-    if (!d.session_date) { bg.querySelector('#sf-err').textContent = 'Indica a data.'; return; }
+    if (!d.session_date) { f.session_date.closest('details').open = true; f.session_date.focus(); bg.querySelector('#sf-err').textContent = 'Indica a data.'; return; }
     d.clinic_name = clinicName(d.clinic_id); d.patient_id = pid; if (!isNew) d.id = s.id;
     try {
       bg.querySelector('#sf-ok').disabled = true;

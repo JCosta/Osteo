@@ -1,0 +1,131 @@
+// Supabase Edge Function: osteo-users
+// Cria contas de acesso, repõe palavras-passe e remove contas — operações que
+// precisam da chave de serviço e que, por isso, NUNCA podem correr no browser.
+// Só a administradora (tabela osteo_admins) pode chamar esta função.
+//
+// Não precisa de secrets próprios: SUPABASE_URL e a chave de serviço já existem
+// em todas as Edge Functions. Opcional: ALLOWED_ORIGIN (por omissão o site).
+//
+// Pedidos (POST JSON):
+//   { action: "list" }                                   → últimas entradas de cada conta
+//   { action: "create", email, display_name, role_id, password }
+//   { action: "password", user_id, password }
+//   { action: "delete", user_id }
+
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+const ALLOWED_ORIGINS = (Deno.env.get("ALLOWED_ORIGIN") ?? "https://osteojoana.bistrobit.fyi")
+  .split(",").map((s) => s.trim()).filter(Boolean);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function clientKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
+    const first = keys.default ?? Object.values(keys)[0];
+    if (first) return String(first);
+  } catch { /* ignora */ }
+  return Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+}
+function serviceKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    const first = keys.default ?? Object.values(keys)[0];
+    if (first) return String(first);
+  } catch { /* ignora */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+}
+function cors(origin: string | null) {
+  const allow = origin && ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
+  return {
+    "Access-Control-Allow-Origin": allow,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+}
+function json(body: unknown, status: number, origin: string | null) {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors(origin), "Content-Type": "application/json" } });
+}
+const pwOk = (p: unknown) => typeof p === "string" && p.length >= 10 && p.length <= 72;
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get("Origin");
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(origin) });
+  if (req.method !== "POST") return json({ error: "Método não permitido" }, 405, origin);
+
+  // 1) Só a administradora
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const user = createClient(url, clientKey(), { global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } } });
+  const { data: me } = await user.auth.getUser();
+  const { data: isAdmin, error: adminErr } = await user.rpc("osteo_is_admin");
+  if (!me?.user || adminErr || isAdmin !== true) return json({ error: "Só a administradora gere utilizadores." }, 403, origin);
+
+  const admin = createClient(url, serviceKey(), { auth: { persistSession: false, autoRefreshToken: false } });
+  let b: Record<string, unknown>;
+  try { b = await req.json(); } catch { return json({ error: "Pedido inválido." }, 400, origin); }
+
+  // contas de administradora não se alteram por aqui (evita ficar sem acesso)
+  const isAdminId = async (id: string) =>
+    !!(await admin.from("osteo_admins").select("user_id").eq("user_id", id).maybeSingle()).data;
+
+  try {
+    switch (b.action) {
+      case "list": {
+        const { data: members } = await admin.from("osteo_members").select("user_id");
+        const out: Record<string, { last_sign_in_at: string | null; confirmed: boolean }> = {};
+        for (const m of members ?? []) {
+          const { data } = await admin.auth.admin.getUserById(m.user_id);
+          if (data?.user) out[m.user_id] = { last_sign_in_at: data.user.last_sign_in_at ?? null, confirmed: !!data.user.email_confirmed_at };
+        }
+        return json({ users: out }, 200, origin);
+      }
+      case "create": {
+        const email = String(b.email ?? "").trim().toLowerCase();
+        const name = String(b.display_name ?? "").trim().slice(0, 80) || null;
+        const role = b.role_id ? String(b.role_id) : null;
+        if (!EMAIL_RE.test(email)) return json({ error: "Email inválido." }, 400, origin);
+        if (role && !UUID_RE.test(role)) return json({ error: "Perfil inválido." }, 400, origin);
+        if (!pwOk(b.password)) return json({ error: "A palavra-passe provisória tem de ter pelo menos 10 caracteres." }, 400, origin);
+        let uid: string | null = null;
+        const c = await admin.auth.admin.createUser({ email, password: String(b.password), email_confirm: true });
+        if (c.error) {
+          // a conta já existe no projeto (ex.: criada noutro sítio): reaproveita-a
+          if (!/already|registered|exists/i.test(c.error.message)) throw c.error;
+          for (let page = 1; page <= 20 && !uid; page++) {
+            const { data } = await admin.auth.admin.listUsers({ page, perPage: 200 });
+            const f = data?.users.find((u) => (u.email ?? "").toLowerCase() === email);
+            if (f) uid = f.id;
+            if (!data || data.users.length < 200) break;
+          }
+          if (!uid) throw c.error;
+          if (await isAdminId(uid)) return json({ error: "Essa conta já é de administradora." }, 400, origin);
+        } else uid = c.data.user.id;
+        const { error } = await admin.from("osteo_members").upsert({ user_id: uid, email, display_name: name, role_id: role, active: true });
+        if (error) throw error;
+        return json({ user_id: uid, existed: !!c.error }, 200, origin);
+      }
+      case "password": {
+        const id = String(b.user_id ?? "");
+        if (!UUID_RE.test(id)) return json({ error: "Utilizador inválido." }, 400, origin);
+        if (await isAdminId(id)) return json({ error: "A palavra-passe da administradora muda-se no Supabase." }, 400, origin);
+        if (!pwOk(b.password)) return json({ error: "A palavra-passe tem de ter pelo menos 10 caracteres." }, 400, origin);
+        const { error } = await admin.auth.admin.updateUserById(id, { password: String(b.password) });
+        if (error) throw error;
+        return json({ ok: true }, 200, origin);
+      }
+      case "delete": {
+        const id = String(b.user_id ?? "");
+        if (!UUID_RE.test(id)) return json({ error: "Utilizador inválido." }, 400, origin);
+        if (id === me.user.id || await isAdminId(id)) return json({ error: "Não é possível apagar uma conta de administradora." }, 400, origin);
+        const { error } = await admin.auth.admin.deleteUser(id);   // apaga também a linha em osteo_members
+        if (error) throw error;
+        return json({ ok: true }, 200, origin);
+      }
+      default:
+        return json({ error: "Ação desconhecida." }, 400, origin);
+    }
+  } catch (e) {
+    return json({ error: (e as Error).message || "Erro inesperado." }, 500, origin);
+  }
+});

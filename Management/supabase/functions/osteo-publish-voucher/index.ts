@@ -57,13 +57,19 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Método não permitido" }, 405, origin);
   if (!TOKEN) return json({ error: "GITHUB_TOKEN não configurado na Edge Function." }, 500, origin);
 
-  // 1) Só administradoras autenticadas
+  // 1) Só quem tem "Vales: escrita" (ou a administradora)
   const auth = req.headers.get("Authorization") ?? "";
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, clientKey(), {
     global: { headers: { Authorization: auth } },
   });
-  const { data: isAdmin, error: adminErr } = await sb.rpc("osteo_is_admin");
-  if (adminErr || isAdmin !== true) return json({ error: "Sem permissão." }, 403, origin);
+  let allowed = false;
+  const can = await sb.rpc("osteo_can", { p_module: "vales", p_need: "write" });
+  if (!can.error) allowed = can.data === true;
+  else { // base de dados ainda sem a migração de permissões
+    const adm = await sb.rpc("osteo_is_admin");
+    allowed = !adm.error && adm.data === true;
+  }
+  if (!allowed) return json({ error: "Sem permissão para publicar vales." }, 403, origin);
 
   // 2) Validar pedido
   let body: { path?: string; content?: string; message?: string };

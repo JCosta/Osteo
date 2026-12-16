@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Feedback · Gestão</title>
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<link rel="stylesheet" href="../shared/admin.css">
+<style>
+  .kpis{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:.6rem; margin-bottom:1rem; }
+  .kpi{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:.7rem .8rem; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+  .kpi b{ display:block; font-size:1.4rem; font-family:var(--font-head); }
+  .kpi span{ font-size:.72rem; color:var(--muted); }
+  .kpi.on{ border-color:var(--sage); box-shadow:0 0 0 2px rgba(63,107,90,.2); }
+  @media(max-width:700px){ .kpis{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+  .filters{ display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-bottom:.8rem; }
+  .filters select, .filters input{ padding:.5rem .7rem; border:1px solid #CFD9D4; border-radius:10px; font:inherit; font-size:.84rem; background:#fff; color:var(--sage-dk); }
+  .filters input{ flex:1; min-width:180px; }
+  .item{ background:#fff; border:1px solid var(--line); border-radius:12px; margin-bottom:.55rem; border-left:4px solid var(--sky); }
+  .item.bug{ border-left-color:#C0604A; } .item.melhoria{ border-left-color:#3F6B5A; } .item.duvida{ border-left-color:#3A6A8F; }
+  .it-h{ display:flex; gap:.7rem; align-items:flex-start; padding:.75rem .95rem; cursor:pointer; }
+  .it-h .ic{ font-size:1.15rem; line-height:1.2; }
+  .it-b{ flex:1; min-width:0; }
+  .it-b b{ font-weight:600; overflow-wrap:anywhere; }
+  .it-m{ display:flex; gap:.4rem .6rem; flex-wrap:wrap; font-size:.72rem; color:var(--muted); margin-top:.25rem; align-items:center; }
+  .st{ border-radius:999px; padding:.1rem .55rem; font-weight:600; font-size:.7rem; }
+  .st.novo{ background:#FDECD8; color:#8A4B12; } .st.em_analise{ background:#E4EDF5; color:#2F4F6B; } .st.planeado{ background:#EDE7F6; color:#4F3A7A; }
+  .st.resolvido{ background:#DCEFE4; color:#1F5A43; } .st.recusado{ background:#EEE; color:#666; }
+  .pr-bloqueia{ color:#B4473A; font-weight:700; }
+  .it-d{ display:none; padding:0 .95rem .95rem 2.85rem; font-size:.84rem; }
+  .item.open .it-d{ display:block; }
+  @media(max-width:560px){ .it-d{ padding-left:.95rem; } }
+  .desc{ white-space:pre-wrap; overflow-wrap:anywhere; background:#F7F9F8; border-radius:10px; padding:.6rem .75rem; margin:0 0 .7rem; }
+  .reply{ background:#EEF6F1; border:1px solid #CFE6D8; border-radius:10px; padding:.6rem .75rem; margin:.2rem 0 .7rem; white-space:pre-wrap; }
+  .ctx{ font-size:.72rem; color:var(--muted); }
+  .ctx pre{ white-space:pre-wrap; margin:.3rem 0 0; font-size:.7rem; background:#F7F9F8; border-radius:8px; padding:.5rem; max-height:180px; overflow:auto; }
+  .triage{ display:grid; grid-template-columns:200px 1fr; gap:.7rem; margin-top:.7rem; }
+  .triage .full{ grid-column:1/-1; }
+  @media(max-width:640px){ .triage{ grid-template-columns:1fr; } }
+  .triage .acts{ display:flex; justify-content:flex-end; gap:.5rem; }
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/monitor.js"></script>
+<script src="../shared/brand.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 id="h1">Feedback</h1>
+  <p id="hp">Erros, melhorias e dúvidas enviados durante a homologação.</p>
+</header>
+<main id="root"><div class="msg">A carregar…</div></main>
+
+<script>
+(async function(){
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $ = (s, r) => (r || document).querySelector(s);
+  const root = $('#root');
+  if (!MGMT.configured){ root.innerHTML = '<div class="msg">O Supabase ainda não está configurado (Management/shared/config.js).</div>'; return; }
+  await MGMT.requireAdmin();            // qualquer utilizador com acesso; o que vê decide a base de dados
+  const sb = MGMT.sb, team = MGMT.can('feedback'), canW = MGMT.can('feedback', 'write');
+  const me = (await MGMT.session()).user.id;
+  const KIND = { bug: ['🐞', 'Erro'], melhoria: ['💡', 'Melhoria'], duvida: ['❓', 'Dúvida'], outro: ['💬', 'Outro'] };
+  const ST = { novo: 'Novo', em_analise: 'Em análise', planeado: 'Planeado', resolvido: 'Resolvido', recusado: 'Não avança' };
+  const S = { rows: [], st: team ? 'abertos' : 'todos', kind: '', q: '', mine: !team, open: new Set() };
+  const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+  const fmt = d => new Date(d).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (!team) { $('#h1').textContent = 'Os meus pedidos'; $('#hp').textContent = 'O que enviaste à equipa técnica e a resposta de cada pedido.'; }
+
+  async function load() {
+    const { data, error } = await sb.from('osteo_feedback').select('*').order('created_at', { ascending: false }).limit(500);
+    if (error) throw error;
+    S.rows = data;
+  }
+  const isOpen = r => !['resolvido', 'recusado'].includes(r.status);
+  function filtered() {
+    const q = S.q.toLowerCase();
+    return S.rows.filter(r => (!S.mine || r.created_by === me)
+      && (S.st === 'todos' || (S.st === 'abertos' ? isOpen(r) : r.status === S.st))
+      && (!S.kind || r.kind === S.kind)
+      && (!q || [r.title, r.description, r.page, r.author].join(' ').toLowerCase().includes(q)));
+  }
+  function render() {
+    const base = S.rows.filter(r => !S.mine || r.created_by === me), n = k => base.filter(r => r.status === k).length;
+    const list = filtered();
+    root.innerHTML = `
+      <div class="kpis">${[['abertos', base.filter(isOpen).length, 'Em aberto'], ['novo', n('novo'), 'Novos'], ['em_analise', n('em_analise'), 'Em análise'], ['planeado', n('planeado'), 'Planeados'], ['resolvido', n('resolvido'), 'Resolvidos']]
+        .map(([k, v, l]) => `<button class="kpi ${S.st === k ? 'on' : ''}" data-st="${k}"><b>${v}</b><span>${l}</span></button>`).join('')}</div>
+      <div class="filters">
+        <select id="f-st"><option value="todos">Todos os estados</option><option value="abertos" ${S.st === 'abertos' ? 'selected' : ''}>Em aberto</option>${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${S.st === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select id="f-k"><option value="">Todos os tipos</option>${Object.entries(KIND).map(([k, [i, l]]) => `<option value="${k}" ${S.kind === k ? 'selected' : ''}>${i} ${l}</option>`).join('')}</select>
+        ${team ? `<label style="font-size:.8rem;display:flex;gap:.35rem;align-items:center"><input type="checkbox" id="f-mine" ${S.mine ? 'checked' : ''} style="flex:none;min-width:0"> Só os meus</label>` : ''}
+        <input id="f-q" type="search" placeholder="Procurar…" value="${esc(S.q)}">
+        <button class="btn" id="f-new">+ Enviar feedback</button>
+      </div>
+      ${list.length ? list.map(item).join('') : `<div class="msg">${S.rows.length ? 'Nada com estes filtros.' : (team ? 'Ainda ninguém enviou feedback.' : 'Ainda não enviaste nada. Usa o botão 💬 Feedback no topo de qualquer página.')}</div>`}
+      ${team ? '<p class="note" style="font-size:.74rem;color:var(--muted);margin-top:1rem">A <b>resposta</b> é vista por quem enviou. As <b>notas técnicas</b> só pela equipa.</p>' : ''}`;
+    root.querySelectorAll('.kpi').forEach(b => b.onclick = () => { S.st = b.dataset.st; render(); });
+    $('#f-st').onchange = e => { S.st = e.target.value; render(); };
+    $('#f-k').onchange = e => { S.kind = e.target.value; render(); };
+    if ($('#f-mine')) $('#f-mine').onchange = e => { S.mine = e.target.checked; render(); };
+    $('#f-q').oninput = e => { S.q = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { render(); const q = $('#f-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
+    $('#f-new').onclick = () => window.MGMT_FEEDBACK && window.MGMT_FEEDBACK.open();
+    root.querySelectorAll('.it-h').forEach(h => h.onclick = () => { const it = h.closest('.item'); it.classList.toggle('open'); it.classList.contains('open') ? S.open.add(it.dataset.id) : S.open.delete(it.dataset.id); });
+    root.querySelectorAll('form.triage').forEach(f => f.onsubmit = async e => {
+      e.preventDefault();
+      const r = S.rows.find(x => x.id === f.dataset.id), status = f.status.value;
+      const upd = { status, reply: f.reply.value.trim() || null, tech_notes: f.tech_notes.value.trim() || null,
+        resolved_at: ['resolvido', 'recusado'].includes(status) ? (r.resolved_at || new Date().toISOString()) : null };
+      const btn = f.querySelector('.btn'); btn.disabled = true;
+      const { error } = await sb.from('osteo_feedback').update(upd).eq('id', r.id);
+      btn.disabled = false;
+      if (error) return toast(MGMT.friendly(error));
+      Object.assign(r, upd); toast('Guardado'); render();
+    });
+  }
+  function item(r) {
+    const [ic, kl] = KIND[r.kind] || KIND.outro, ctx = r.context || {};
+    return `<div class="item ${r.kind} ${S.open.has(r.id) ? 'open' : ''}" data-id="${r.id}">
+      <div class="it-h"><span class="ic" title="${kl}">${ic}</span><div class="it-b"><b>${esc(r.title)}</b>
+        <div class="it-m"><span class="st ${r.status || 'novo'}">${ST[r.status] || ST.novo}</span>${r.priority === 'bloqueia' ? '<span class="pr-bloqueia">⛔ bloqueia o trabalho</span>' : r.priority === 'baixa' ? '<span>prioridade baixa</span>' : ''}
+          <span>${fmt(r.created_at)}</span>${team ? `<span>· ${esc(r.author || '—')}</span>` : ''}${r.page ? `<span>· ${esc(r.page)}</span>` : ''}${r.reply && !team ? '<span>· 💬 respondido</span>' : ''}</div></div></div>
+      <div class="it-d">
+        ${r.description ? `<div class="desc">${esc(r.description)}</div>` : ''}
+        ${!team && r.reply ? `<div class="ctx">Resposta da equipa técnica:</div><div class="reply">${esc(r.reply)}</div>` : ''}
+        ${team ? `<div class="ctx">Contexto técnico<pre>${esc(JSON.stringify(ctx, null, 2))}</pre></div>` : ''}
+        ${canW ? `<form class="triage" data-id="${r.id}">
+          <label class="f">Estado<select name="status">${Object.entries(ST).map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          <label class="f">Resposta para quem enviou<textarea name="reply" rows="2" maxlength="4000">${esc(r.reply || '')}</textarea></label>
+          <label class="f full">Notas técnicas <small>(internas)</small><textarea name="tech_notes" rows="2">${esc(r.tech_notes || '')}</textarea></label>
+          <div class="acts full"><button class="btn">Guardar</button></div></form>`
+        : team && r.reply ? `<div class="ctx">Resposta:</div><div class="reply">${esc(r.reply)}</div>` : ''}
+      </div></div>`;
+  }
+  try { await load(); render(); }
+  catch (e) {
+    root.innerHTML = /osteo_feedback|relation|schema cache|PGRST205/i.test(String(e.message))
+      ? '<div class="msg err">Falta correr a migração <code>supabase/migracoes/2026-12-16-utilizadores-permissoes.sql</code> no SQL Editor do Supabase.</div>'
+      : `<div class="msg err">Não foi possível carregar: ${esc(MGMT.friendly(e))}</div>`;
+  }
+  // um pedido enviado a partir desta página aparece logo na lista
+  document.addEventListener('submit', e => { if (e.target.classList.contains('fb-box')) setTimeout(async () => { try { await load(); render(); } catch (x) { /* ignora */ } }, 1500); }, true);
+})();
+</script>
+</body>
+</html>

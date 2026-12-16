@@ -85,7 +85,7 @@ let patients = [], clinics = [], filter = 'active';
 
 (async function init(){
   if (!MGMT.configured) { $('#no-config').classList.remove('hidden'); return; }
-  const s = await MGMT.requireAdmin();
+  const s = await MGMT.requireModule(['pacientes','pac_anamnese','pac_diario','pac_avaliacao','pac_fotos','pac_consent','assimetrias'], 'Pacientes');
   $('#who').textContent = (s && s.user && s.user.email) || '';
   $('#top-actions').classList.remove('hidden');
   $('#btn-logout').onclick = () => MGMT.signOut();
@@ -100,6 +100,7 @@ let patients = [], clinics = [], filter = 'active';
     filter = b.dataset.f; render();
   });
   $('#btn-new').onclick = () => newPatient();
+  if (MGMT.configured && !MGMT.canAny(['pacientes', 'assimetrias'], 'write')) $('#btn-new').classList.add('hidden');
   if (new URLSearchParams(location.search).get('novo')) newPatient();
   await load();
 })();

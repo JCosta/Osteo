@@ -46,6 +46,7 @@
     { key: 'vales',         group: 'Vales',       label: 'Gestão, gerador e configuração' },
     { key: 'definicoes',    group: 'Definições',  label: 'Perfil, contactos e modelos de texto', hint: 'todos podem usar os modelos e contactos; isto é para os alterar' },
     { key: 'auditoria',     group: 'Auditoria',   label: 'Registo de alterações', readOnly: true },
+    { key: 'partilha',      group: 'Pacientes',   label: 'Partilhar fichas de pacientes', yesNo: true, hint: 'dar acesso a uma ficha sua a outra pessoa (só ver ou editar); sem isto, pode pedir à administradora' },
     { key: 'feedback',      group: 'Feedback',    label: 'Ver e tratar o feedback de todos', hint: 'todos podem enviar feedback e ver o seu; isto é para a equipa técnica' },
   ];
   const RANK = { none: 0, read: 1, write: 2 };
@@ -60,6 +61,15 @@
     return (ACCESS.perms && ACCESS.perms[mod]) || 'none';
   }
   const can = (mod, need) => RANK[perm(mod)] >= RANK[need || 'read'];
+  /** Dados de exemplo (scripts supabase/exemplo-*.sql) usam ids reservados com este prefixo. */
+  const EXAMPLE_PREFIX = '00000000-0000-4000-8000-';
+  const isExample = id => String(id || '').startsWith(EXAMPLE_PREFIX);
+  /** Filtro de exemplos ('sem' | 'so' | 'com'), lembrado neste dispositivo; por omissão escondidos. */
+  const exampleMode = (key, set) => {
+    const k = 'mgmt-ex-' + key;
+    try { if (set !== undefined) localStorage.setItem(k, set); return localStorage.getItem(k) || 'sem'; } catch (e) { return set || 'sem'; }
+  };
+  const exampleFilter = mode => (mode === 'so' ? (id => isExample(id)) : mode === 'com' ? (() => true) : (id => !isExample(id)));
   const canAny = (mods, need) => mods.some(m => can(m, need));
 
   // Limpa o antigo token do GitHub que ficava guardado no browser
@@ -167,7 +177,7 @@
 
   global.MGMT = {
     sb, configured, hubUrl, session, isAdmin, requireAdmin, requireModule, signIn, signOut,
-    MODULES, perm, can, canAny, friendly,
+    MODULES, perm, can, canAny, friendly, isExample, exampleMode, exampleFilter,
     get access() { return ACCESS; },
   };
 })(window);

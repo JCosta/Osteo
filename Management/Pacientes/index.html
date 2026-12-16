@@ -66,6 +66,7 @@
     <div class="filters-row">
       <select id="f-profile" aria-label="Filtrar por perfil"><option value="">Todos os perfis</option></select>
       <select id="f-clinic" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
+      <select id="f-ex" class="hidden" aria-label="Pacientes de exemplo"><option value="sem">Sem exemplos</option><option value="com">Com exemplos</option><option value="so">Só exemplos</option></select>
       <select id="f-owner" class="hidden" aria-label="Filtrar por profissional responsável"><option value="me">Os meus pacientes</option><option value="">Todos os profissionais</option></select>
       <select id="f-sort" aria-label="Ordenar">
         <option value="name">Ordenar: nome</option>
@@ -96,6 +97,7 @@ let patients = [], clinics = [], filter = 'active';
   try { clinics = await PD.clinics(); } catch (e) { clinics = []; }
   clinics.forEach(c => $('#f-clinic').insertAdjacentHTML('beforeend', `<option value="${esc(c.id)}">${esc(c.name)}</option>`));
   ['#f-profile', '#f-clinic', '#f-sort'].forEach(s => $(s).onchange = render);
+  $('#f-ex').onchange = () => { MGMT.exampleMode('pacientes', $('#f-ex').value); render(); };
   // quem vê pacientes de outras profissionais (administradora ou "todos") escolhe de quem
   const acc = MGMT.access || {};
   if (acc.scope === 'todos' || acc.admin) {
@@ -114,6 +116,8 @@ let patients = [], clinics = [], filter = 'active';
   });
   $('#btn-new').onclick = () => newPatient();
   if (MGMT.configured && !MGMT.canAny(['pacientes', 'assimetrias'], 'write')) $('#btn-new').classList.add('hidden');
+  // fichas de outras profissionais partilhadas comigo
+  if (navigator.onLine && window.PP) { try { (await PP.myShares()).forEach(s => { sharedWithMe[s.patient_id] = s; }); } catch (e) { /* sem etiqueta */ } }
   if (new URLSearchParams(location.search).get('novo')) newPatient();
   await load();
 })();
@@ -125,7 +129,7 @@ async function load(){
   render();
 }
 
-let owners = {};
+let owners = {}, sharedWithMe = {};
 function mineFilter(){
   const sel = $('#f-owner'), acc = MGMT.access || {}, me = acc.uid;
   if (!MGMT.configured || sel.classList.contains('hidden') || !me) return () => true;
@@ -136,7 +140,12 @@ function mineFilter(){
 }
 function render(){
   const today = todayISO();
-  const base = patients.filter(mineFilter());
+  // exemplos (dados fictícios dos scripts de exemplo): escondidos por omissão
+  const nEx = patients.filter(p => MGMT.isExample(p.id)).length, exSel = $('#f-ex');
+  exSel.classList.toggle('hidden', !nEx);
+  if (nEx) { exSel.options[1].textContent = `Com exemplos (${nEx})`; exSel.value = MGMT.exampleMode('pacientes'); }
+  const exF = MGMT.exampleFilter(nEx ? exSel.value : 'com');
+  const base = patients.filter(mineFilter()).filter(p => exF(p.id));
   const active = base.filter(p => !p.archived);
   const dd = p => p.next_review_date ? daysBetween(today, p.next_review_date) : null;
   $('#k-active').textContent = active.length;
@@ -172,7 +181,8 @@ function render(){
         ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
         ${p.alerts ? '<span class="tag alert">⚠ Alerta</span>' : ''}
         ${p.archived ? '<span class="tag">Alta</span>' : ''}
-        ${p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id] ? `<span class="tag owner">👤 ${esc(owners[p.owner_id])}</span>` : ''}
+        ${sharedWithMe[p.id] ? `<span class="tag shared" title="Partilhada contigo">👥 ${esc(sharedWithMe[p.id].shared_by || 'Partilhada')} · ${sharedWithMe[p.id].level === 'write' ? 'editar' : 'só ver'}</span>`
+          : p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id] ? `<span class="tag owner">👤 ${esc(owners[p.owner_id])}</span>` : ''}
       </div>
       <div class="ft"><span>${p.last_visit ? 'Última consulta ' + fmtDate(p.last_visit) : 'Sem consultas registadas'}</span>${reviewBadge(p.next_review_date)}</div>
     </article>`;

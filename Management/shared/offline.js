@@ -57,7 +57,7 @@
     try {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
       // a cópia local é de UMA pessoa: se outra entrar neste browser, apaga-se o que era da anterior
-      // (cada pessoa só pode ver os seus pacientes — ver migração passa-palavra)
+      // (cada pessoa só pode ver os seus pacientes — ver migração 2026-12-16-passa-palavra.sql)
       let uid = null, prev = null;
       try { uid = (JSON.parse(localStorage.getItem('mgmt-auth') || 'null') || {}).user; uid = uid && uid.id; prev = localStorage.getItem('osteo-offline-uid'); } catch (e) { /* ignora */ }
       if (uid && prev && prev !== uid) {

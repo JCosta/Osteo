@@ -36,6 +36,8 @@
   };
 
   let root, sb, tasks = [], notesCount = {}, patients = [], showDone = false, catFilter = '';
+  let exMode = global.MGMT && global.MGMT.exampleMode ? global.MGMT.exampleMode('lembretes') : 'sem';
+  const exOk = t => !global.MGMT || !global.MGMT.exampleFilter || global.MGMT.exampleFilter(exMode)(t.id);
 
   function toast(msg) {
     const t = document.createElement('div'); t.className = 'tk-toast'; t.textContent = msg;
@@ -72,8 +74,9 @@
 
   /* ---------------- render ---------------- */
   function render() {
-    const open = tasks.filter(t => t.status === 'aberta' && (!catFilter || t.category === catFilter));
-    const done = tasks.filter(t => t.status === 'concluida' && (!catFilter || t.category === catFilter))
+    const nEx = tasks.filter(t => global.MGMT && global.MGMT.isExample && global.MGMT.isExample(t.id)).length;
+    const open = tasks.filter(t => exOk(t) && t.status === 'aberta' && (!catFilter || t.category === catFilter));
+    const done = tasks.filter(t => exOk(t) && t.status === 'concluida' && (!catFilter || t.category === catFilter))
       .sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)));
     const nAtraso = open.filter(t => groupOf(t) === 'atraso').length, nHoje = open.filter(t => groupOf(t) === 'hoje').length;
 
@@ -90,6 +93,7 @@
         <div class="tk-filters ${collapsed ? 'hidden' : ''}">
           <select id="tk-cat" aria-label="Filtrar por tipo"><option value="">Todos os tipos</option>
             ${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${k === catFilter ? 'selected' : ''}>${c.icon} ${c.label}</option>`).join('')}</select>
+          ${nEx ? `<select id="tk-ex" aria-label="Lembretes de exemplo"><option value="sem" ${exMode === 'sem' ? 'selected' : ''}>Sem exemplos</option><option value="com" ${exMode === 'com' ? 'selected' : ''}>Com exemplos (${nEx})</option><option value="so" ${exMode === 'so' ? 'selected' : ''}>Só exemplos</option></select>` : ''}
         </div>
       </div>
 
@@ -144,6 +148,7 @@
       } catch (err) { alert('Não foi possível adicionar: ' + err.message); btn.disabled = false; }
     });
     root.querySelector('#tk-cat').addEventListener('change', e => { catFilter = e.target.value; render(); });
+    const exSel = root.querySelector('#tk-ex'); if (exSel) exSel.addEventListener('change', e => { exMode = global.MGMT.exampleMode('lembretes', e.target.value); render(); });
     const tg = root.querySelector('#tk-toggle-done'); if (tg) tg.onclick = () => { showDone = !showDone; render(); };
     root.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation(); toggleDone(b.dataset.toggle); }));
     root.querySelectorAll('.tk-row').forEach(r => {

@@ -1,4 +1,4 @@
-/* Passa-palavra: notas de encaminhamento entre profissionais (tabela osteo_referrals).
+/* Notas Clínicas (antes "passa-palavra"): notas sobre um paciente entre a equipa (tabela osteo_referrals).
  * Quem recebe vê só a nota e a identificação mínima do paciente, nunca a ficha.
  * Precisa de rede (não entra na fila offline): é uma comunicação, deve sair na hora. */
 (function (global) {
@@ -6,7 +6,7 @@
   const M = () => global.MGMT;
   const sb = () => M().sb;
   const must = r => { if (r.error) throw r.error; return r.data; };
-  const online = () => { if (!navigator.onLine) throw new Error('Sem ligação: o passa-palavra só pode ser enviado com rede.'); };
+  const online = () => { if (!navigator.onLine) throw new Error('Sem ligação: a nota só pode ser enviada com rede.'); };
   const myName = () => { const a = M().access || {}; return a.name || (global.MGMT_CONFIG || {}).CLINIC_NAME || 'Administradora'; };
   const uid = () => (M().access || {}).uid;
 
@@ -29,5 +29,18 @@
     },
     async update(id, patch) { online(); return must(await sb().from('osteo_referrals').update(patch).eq('id', id).select().single()); },
     async remove(id) { online(); must(await sb().from('osteo_referrals').delete().eq('id', id)); },
+
+    /* ---- partilha de fichas (osteo_patient_shares / osteo_share_requests) ---- */
+    async shares(pid) { const r = await sb().from('osteo_patient_shares').select('*').eq('patient_id', pid); return r.error ? [] : r.data; },
+    async requests(pid) {
+      let q = sb().from('osteo_share_requests').select('*').order('created_at', { ascending: false });
+      if (pid) q = q.eq('patient_id', pid);
+      const r = await q; return r.error ? [] : r.data;
+    },
+    async myShares() { const r = await sb().rpc('osteo_my_shares'); return r.error ? [] : (r.data || []); },
+    async share(row) { online(); return must(await sb().from('osteo_patient_shares').upsert(Object.assign({ created_by: uid() }, row), { onConflict: 'patient_id,user_id' }).select().single()); },
+    async unshare(pid, user) { online(); must(await sb().from('osteo_patient_shares').delete().eq('patient_id', pid).eq('user_id', user)); },
+    async request(row) { online(); return must(await sb().from('osteo_share_requests').insert(Object.assign({ requested_by: uid(), requested_by_name: myName(), status: 'pendente' }, row)).select().single()); },
+    async updateRequest(id, patch) { online(); return must(await sb().from('osteo_share_requests').update(patch).eq('id', id).select().single()); },
   };
 })(window);

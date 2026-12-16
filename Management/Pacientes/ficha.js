@@ -15,7 +15,7 @@ const TABS = [
 // separador → módulos de permissão (ver shared/auth.js); o Resumo é para todos
 const TAB_MOD = { dados: ['pacientes', 'pac_anamnese'], diario: ['pac_diario'], avaliacao: ['pac_avaliacao'],
   assimetria: ['assimetrias'], fotos: ['pac_fotos', 'assimetrias'], consentimentos: ['pac_consent'] };
-const canTab = (t, need) => !TAB_MOD[t] || MGMT.canAny(TAB_MOD[t], need);
+const canTab = (t, need) => (need !== 'write' || S.patWrite !== false) && (!TAB_MOD[t] || MGMT.canAny(TAB_MOD[t], need));
 /** Separador só de leitura: campos bloqueados, botões de ação escondidos (a base de dados recusa na mesma). */
 function lockTab(root) {
   root.classList.add('ro');
@@ -52,14 +52,23 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 })();
 
 async function loadAll() {
-  const [p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs] = await Promise.all([
+  const [p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs, shr, sreq] = await Promise.all([
     PD.getPatient(pid), PD.getAnamnesis(pid),
     PD.list('osteo_sessions', pid, 'session_date'), PD.list('osteo_assessments', pid, 'assessed_on'),
     PD.list('osteo_consents', pid, 'granted_on'), PD.list('osteo_photos', pid, 'taken_on'),
     PD.measurements(pid), PD.clinics().catch(() => []), PD.list('osteo_session_shares', pid, 'created_at').catch(() => []),
     navigator.onLine && window.PP ? PP.forPatient(pid).catch(() => []) : [],
+    navigator.onLine && window.PP ? PP.shares(pid).catch(() => []) : [],
+    navigator.onLine && window.PP ? PP.requests(pid).catch(() => []) : [],
   ]);
-  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs: refs || [] });
+  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs: refs || [], shr: shr || [], sreq: sreq || [] });
+  // como vejo esta ficha: responsável / âmbito "todos" / partilha (só ver ou editar)
+  const acc = MGMT.access || {};
+  S.mine = !MGMT.configured || acc.admin || acc.scope === 'todos' || !p.owner_id || p.owner_id === acc.uid;
+  S.myShare = S.mine ? null : (S.shr.find(x => x.user_id === acc.uid) || { level: 'read' });
+  S.patWrite = S.mine || S.myShare.level === 'write';
+  S.canShare = !!(acc.admin || (MGMT.can('partilha', 'write') && p.owner_id === acc.uid));
+  if ((S.shr.length || S.sreq.length) && navigator.onLine && window.PP) await colleagueNames();
   document.title = `${p.name} · Ficha`;
 }
 
@@ -82,14 +91,17 @@ function render() {
           ${PU.correctedBirth(p.birth_date, ga()) ? `<span class="tag prem" title="Marcos e avaliações lidos pela idade corrigida até aos 2 anos">Prematuro · ${esc(ga())} semanas</span>` : ''}
           ${p.usual_clinic_name ? `<span class="tag">📍 ${esc(p.usual_clinic_name)}</span>` : ''}
           ${p.archived ? '<span class="tag">Alta / arquivado</span>' : ''}
+          ${S.myShare ? `<span class="tag shared" title="Ficha de outra profissional partilhada contigo">👥 Partilhada contigo · ${S.myShare.level === 'write' ? 'ver e editar' : 'só ver'}${S.myShare.expires_at ? ' até ' + fmtDate(S.myShare.expires_at) : ''}</span>` : ''}
+          ${!S.myShare && S.shr.length ? `<span class="tag shared">👥 Partilhada com ${S.shr.length}</span>` : ''}
           ${reviewBadge(p.next_review_date)}
         </div>
         ${p.alerts ? `<div class="tag alert" style="margin-top:.5rem;white-space:normal;border-radius:10px;padding:.35rem .7rem">⚠ ${esc(p.alerts)}</div>` : ''}
       </div>
       <div class="acts">
-        ${MGMT.can('pac_diario', 'write') ? `<button class="btn" id="h-session">＋ Sessão</button>
+        ${MGMT.can('pac_diario', 'write') && S.patWrite ? `<button class="btn" id="h-session">＋ Sessão</button>
         <button class="btn ghost" id="h-review">📅 Revisão</button>` : ''}
-        <button class="btn ghost" id="h-pp" title="Nota de encaminhamento para uma colega (ex.: terapia da fala)">🗣️ Passa-palavra</button>
+        ${S.myShare ? '' : '<button class="btn ghost" id="h-share" title="Dar acesso a esta ficha a outra pessoa da plataforma">👥 Partilhar</button>'}
+        <button class="btn ghost" id="h-pp" title="Nota sobre este paciente para uma colega (ex.: terapia da fala) ou para a receção">📝 Nota clínica</button>
         ${p.phone || p.guardian_contact ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(String(p.phone || p.guardian_contact).replace(/\D/g, '').replace(/^(?!351)(9\d{8})$/, '351$1'))}">WhatsApp</a>` : ''}
       </div>
     </section>
@@ -98,6 +110,7 @@ function render() {
   document.querySelectorAll('.ptab').forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
   if ($('#h-session')) { $('#h-session').onclick = () => sessionModal(); $('#h-review').onclick = () => reviewModal(); }
   $('#h-pp').onclick = () => ppModal();
+  if ($('#h-share')) $('#h-share').onclick = () => S.canShare ? shareModal() : requestShareModal();
   const on = $('.ptab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   if (chart) { chart.destroy(); chart = null; }
   ({ resumo: tabResumo, dados: tabDados, diario: tabDiario, avaliacao: tabAvaliacao,
@@ -147,7 +160,8 @@ function tabResumo() {
           <div class="tl" data-go="avaliacao" style="cursor:pointer"><div class="ic">${lastAssess ? '📊' : '⬜'}</div><div class="t">${lastAssess ? 'Última avaliação a ' + fmtDate(lastAssess.assessed_on) : 'Sem avaliações'}</div></div>
         </div>
       </div>
-      <div class="panel"><div class="panel-head"><h3>🗣️ Passa-palavra</h3><button class="btn ghost sm" id="r-pp">＋ Nova nota</button></div>
+      ${S.myShare ? '' : `<div class="panel"><div class="panel-head"><h3>👥 Partilhado com</h3><button class="btn ghost sm" id="r-share">＋ Partilhar</button></div>${shareList()}</div>`}
+      <div class="panel"><div class="panel-head"><h3>📝 Notas clínicas</h3><button class="btn ghost sm" id="r-pp">＋ Nova nota</button></div>
         ${S.refs.length ? `<div class="pp-list">${S.refs.map(ppLine).join('')}</div>` : '<p class="usage-note" style="margin:.2rem 0 0">Notas de encaminhamento para colegas da plataforma (ex.: terapia da fala). Quem recebe vê só a nota, nunca a ficha.</p>'}
       </div>
       <div class="panel"><h3>Dados principais</h3>
@@ -160,13 +174,108 @@ function tabResumo() {
       </div>
     </div></div>`;
   document.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { location.hash = el.dataset.go; });
-  $('#r-new').onclick = () => sessionModal();
-  $('#r-review').onclick = () => reviewModal();
+  if (!(S.patWrite && MGMT.can('pac_diario', 'write'))) { $('#r-new').remove(); $('#r-review').remove(); }
+  else { $('#r-new').onclick = () => sessionModal(); $('#r-review').onclick = () => reviewModal(); }
   $('#r-pp').onclick = () => ppModal();
+  if ($('#r-share')) $('#r-share').onclick = () => S.canShare ? shareModal() : requestShareModal();
+  document.querySelectorAll('[data-unshare]').forEach(b => b.onclick = async () => {
+    const who = b.dataset.name;
+    if (!confirm(`Retirar o acesso de ${who} a esta ficha? Deixa de a ver a partir de agora.`)) return;
+    try { await PP.unshare(pid, b.dataset.unshare); toast(`Acesso de ${who} retirado`); await refresh('resumo'); } catch (e) { toast(MGMT.friendly(e)); }
+  });
+  document.querySelectorAll('[data-cancelreq]').forEach(b => b.onclick = async () => {
+    try { await PP.updateRequest(b.dataset.cancelreq, { status: 'cancelado' }); toast('Pedido cancelado'); await refresh('resumo'); } catch (e) { toast(MGMT.friendly(e)); }
+  });
 }
 const kv = (l, v) => v ? `<div><span>${esc(l)}</span>${esc(v)}</div>` : '';
 
-/* ================= passa-palavra (nota de encaminhamento para uma colega) ================= */
+/* ================= partilha da ficha (como "Partilhar" no Jira) ================= */
+let NAMES = null;
+async function colleagueNames() {
+  if (!NAMES) { try { NAMES = Object.fromEntries((await PP.colleagues()).map(c => [c.user_id, c])); } catch (e) { NAMES = {}; } }
+  return NAMES;
+}
+function shareList() {
+  const n = id => (NAMES && NAMES[id] && NAMES[id].name) || 'colega';
+  const pend = S.sreq.filter(r => r.status === 'pendente'), dec = S.sreq.filter(r => ['aprovado', 'recusado'].includes(r.status)).slice(0, 3);
+  const rows = S.shr.map(s => `<div class="sh-it"><div class="sh-av">${esc(n(s.user_id).slice(0, 2).toUpperCase())}</div><div class="sh-b"><b>${esc(n(s.user_id))}</b>
+      <small>${s.level === 'write' ? '✎ ver e editar' : '👁 só ver'}${s.expires_at ? ' · até ' + fmtDate(s.expires_at) : ''}${s.expires_at && s.expires_at < todayISO() ? ' (expirou)' : ''}</small></div>
+      ${S.canShare ? `<button class="sh-x" data-unshare="${esc(s.user_id)}" data-name="${esc(n(s.user_id))}" title="Retirar acesso" aria-label="Retirar acesso de ${esc(n(s.user_id))}">✕</button>` : ''}</div>`).join('');
+  const reqs = pend.map(r => `<div class="sh-it req"><div class="sh-av">⏳</div><div class="sh-b"><b>${esc(r.user_name || n(r.user_id))}</b><small>pedido à administradora · ${r.level === 'write' ? 'ver e editar' : 'só ver'}</small></div>
+      ${r.requested_by === (MGMT.access || {}).uid ? `<button class="sh-x" data-cancelreq="${esc(r.id)}" title="Cancelar pedido">✕</button>` : ''}</div>`).join('')
+    + dec.filter(r => r.status === 'recusado').map(r => `<div class="sh-it req no"><div class="sh-av">✕</div><div class="sh-b"><b>${esc(r.user_name || n(r.user_id))}</b><small>pedido recusado${r.decision_note ? ': ' + esc(r.decision_note) : ''}</small></div></div>`).join('');
+  return rows || reqs ? `<div class="sh-list">${rows}${reqs}</div>` : '<p class="usage-note" style="margin:.2rem 0 0">Só tu vês esta ficha. Podes dar acesso a uma colega — só ver, ou ver e editar.</p>';
+}
+function shareFields(cols, prefix) {
+  const taken = new Set(S.shr.map(s => s.user_id).concat(S.sreq.filter(r => r.status === 'pendente').map(r => r.user_id), [S.p.owner_id]));
+  const list = cols.filter(c => !taken.has(c.user_id));
+  const minor = PX.isMinor(profile()), cs = consentStatus('partilha_profissionais');
+  return { list, html: `
+    <label class="f full">Com quem *<select name="to" required><option value="">— escolhe —</option>${list.map(c => `<option value="${esc(c.user_id)}">${esc(c.name)}${c.role ? ' — ' + esc(c.role) : ''}</option>`).join('')}</select></label>
+    <div class="full pp-kinds" role="radiogroup" aria-label="Nível de acesso">
+      <label><input type="radio" name="level" value="read" checked><b>👁 Só ver</b><small>consulta a ficha, não altera nada</small></label>
+      <label><input type="radio" name="level" value="write"><b>✎ Ver e editar</b><small>pode registar sessões, avaliações…</small></label></div>
+    <label class="f">Até <small>(opcional)</small><input type="date" name="until" min="${todayISO()}"></label>
+    <label class="f full">${prefix === 'req' ? 'Porque precisas de partilhar *' : 'Nota <small>(opcional — fica no histórico)</small>'}<textarea name="note" rows="2" ${prefix === 'req' ? 'required' : ''} placeholder="ex.: A Inês acompanha a Leonor durante as minhas férias."></textarea></label>
+    <p class="full usage-note">Quem recebe vê a ficha dentro dos módulos do seu perfil (ex.: sem “Fotos” não vê fotos).</p>
+    <label class="chk full"><input type="checkbox" name="consent" ${cs.key === 'ok' ? 'checked' : ''}> ${minor ? 'Os pais autorizaram' : 'O paciente autorizou'} partilhar a ficha com esta pessoa
+      <small>${cs.key === 'ok' ? `(consentimento “partilha com profissionais”: ${esc(cs.label.toLowerCase())})` : '(não há consentimento de partilha com profissionais registado na ficha)'}</small></label>` };
+}
+function readShareForm(f, err, needNote) {
+  if (!f.to.value) { err.textContent = 'Escolhe a pessoa.'; return null; }
+  if (needNote && f.note.value.trim().length < 3) { err.textContent = 'Explica em poucas palavras porque precisas de partilhar.'; f.note.focus(); return null; }
+  if (!f.consent.checked) { err.textContent = 'Confirma que a partilha foi autorizada.'; return null; }
+  return { user_id: f.to.value, level: f.level.value, expires_at: f.until.value || null, note: f.note.value.trim() || null };
+}
+async function shareModal() {
+  if (!navigator.onLine) { toast('Sem ligação: a partilha só pode ser feita com rede.'); return; }
+  const cols = Object.values(await colleagueNames());
+  const { list, html } = shareFields(cols, 'share');
+  const bg = openModal(`<h3>👥 Partilhar a ficha de ${esc(S.p.name)}</h3>
+    <p class="hint">A pessoa passa a ver esta ficha na lista dela, marcada como partilhada. Podes retirar o acesso quando quiseres; tudo fica na Auditoria.</p>
+    ${list.length ? `<form id="shf" class="form-grid">${html}</form>` : '<div class="empty-box">Não há mais ninguém com quem partilhar.</div>'}
+    <div class="modal-error" id="sh-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="sh-c">Cancelar</button>${list.length ? '<button class="btn" id="sh-ok">Partilhar</button>' : ''}</div>`, { wide: true });
+  bg.querySelector('#sh-c').onclick = closeModal;
+  if (!list.length) return;
+  const f = bg.querySelector('#shf'), err = bg.querySelector('#sh-err');
+  bg.querySelector('#sh-ok').onclick = async () => {
+    err.textContent = '';
+    const row = readShareForm(f, err, false); if (!row) return;
+    try {
+      bg.querySelector('#sh-ok').disabled = true;
+      await PP.share(Object.assign({ patient_id: pid, consent_confirmed: true }, row));
+      closeModal(); toast(`Partilhada com ${(NAMES[row.user_id] || {}).name || 'a colega'}`); await refresh('resumo');
+    } catch (e) { err.textContent = MGMT.friendly(e); bg.querySelector('#sh-ok').disabled = false; }
+  };
+}
+async function requestShareModal() {
+  if (!navigator.onLine) { toast('Sem ligação: o pedido só pode ser enviado com rede.'); return; }
+  const cols = Object.values(await colleagueNames());
+  const { list, html } = shareFields(cols, 'req');
+  const notOwner = S.p.owner_id && S.p.owner_id !== (MGMT.access || {}).uid;
+  const bg = openModal(`<h3>🔒 Partilhar precisa de autorização</h3>
+    <div class="ro-note" style="margin-bottom:.9rem">${notOwner ? 'Esta ficha não é tua: só a responsável ou a administradora a podem partilhar.' : 'A tua conta não tem permissão para partilhar fichas de pacientes.'}
+      Podes <b>enviar um pedido à administradora</b> — ela aprova ou recusa, e vês aqui a resposta.</div>
+    ${list.length ? `<form id="shf" class="form-grid">${html}</form>` : '<div class="empty-box">Não há mais ninguém com quem partilhar.</div>'}
+    <div class="modal-error" id="sh-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="sh-c">Cancelar</button>${list.length ? '<button class="btn" id="sh-ok">Enviar pedido</button>' : ''}</div>`, { wide: true });
+  bg.querySelector('#sh-c').onclick = closeModal;
+  if (!list.length) return;
+  const f = bg.querySelector('#shf'), err = bg.querySelector('#sh-err');
+  bg.querySelector('#sh-ok').onclick = async () => {
+    err.textContent = '';
+    const row = readShareForm(f, err, true); if (!row) return;
+    try {
+      bg.querySelector('#sh-ok').disabled = true;
+      await PP.request({ patient_id: pid, patient_name: S.p.name, user_id: row.user_id, user_name: (NAMES[row.user_id] || {}).name || null,
+        level: row.level, expires_at: row.expires_at, reason: row.note, consent_confirmed: true });
+      closeModal(); toast('Pedido enviado à administradora'); await refresh('resumo');
+    } catch (e) { err.textContent = MGMT.friendly(e); bg.querySelector('#sh-ok').disabled = false; }
+  };
+}
+
+/* ================= notas clínicas (nota sobre o paciente para uma colega ou para a receção) ================= */
 const PP_ST = { enviado: ['Enviada', 'novo'], lido: ['Lida', 'lido'], respondido: ['Respondida', 'resp'], arquivado: ['Arquivada', 'arq'] };
 function ppLine(r) {
   const [l, c] = PP_ST[r.status] || PP_ST.enviado;
@@ -176,7 +285,7 @@ function ppLine(r) {
     ${r.reply ? `<div class="pp-reply">💬 ${esc(r.reply)}<small> — ${fmtDate((r.replied_at || r.updated_at).slice(0, 10))}</small></div>` : ''}</div>`;
 }
 async function ppModal() {
-  if (!navigator.onLine) { toast('Sem ligação: o passa-palavra só pode ser enviado com rede.'); return; }
+  if (!navigator.onLine) { toast('Sem ligação: a nota só pode ser enviada com rede.'); return; }
   let cols = [];
   try { cols = await PP.colleagues(); } catch (e) { toast(MGMT.friendly(e)); return; }
   const p = S.p, minor = PX.isMinor(profile()), cs = consentStatus('partilha_profissionais');
@@ -184,7 +293,7 @@ async function ppModal() {
   const lastObs = last ? [last.reason, last.motor_obs].filter(Boolean).join('\n\n') : '';
   const contact = p.guardian_contact || p.phone || '';
   const isRecep = c => /rece[çc]|secretar|administrativ/i.test(c.role || '');
-  const bg = openModal(`<h3>🗣️ Passa-palavra</h3>
+  const bg = openModal(`<h3>📝 Nota clínica</h3>
     <p class="hint">Nota sobre <b>${esc(p.name)}</b> para alguém da plataforma. Quem recebe vê <b>só esta nota</b> e a identificação mínima — não a ficha, o diário nem as fotos — e pode responder-te aqui.</p>
     ${cols.length ? `<form id="ppf" class="form-grid">
       <div class="full pp-kinds" role="radiogroup" aria-label="Tipo de nota">
@@ -206,7 +315,7 @@ async function ppModal() {
   if (!cols.length) return;
   const f = bg.querySelector('#ppf'), err = bg.querySelector('#pp-err');
   ['reason', 'observations', 'ask'].forEach(n => MGMT_TPL.attach(f[n], 'sessao'));
-  const draft = PU.autosave(f, `passa:${pid}`);
+  const draft = PU.autosave(f, `nota:${pid}`);
   const kindNow = () => f.kind.value;
   const setKind = () => {
     const adm = kindNow() === 'admin';
@@ -358,7 +467,7 @@ function tabDados() {
     secWire($('#an'));
     $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
     $('#an-prof').textContent = PX.PROFILES[pr].label;
-    if (!MGMT.can('pac_anamnese', 'write')) $('#an').querySelectorAll('input, select, textarea').forEach(el => el.disabled = true);
+    if (!MGMT.can('pac_anamnese', 'write') || !S.patWrite) $('#an').querySelectorAll('input, select, textarea').forEach(el => el.disabled = true);
   };
   const keepDraft = () => { if ($('#an').children.length) Object.assign(S.draft, collectAnam()); };
   const sync = () => {
@@ -369,7 +478,7 @@ function tabDados() {
     secCount();
   };
   drawAnam(); sync();
-  const wP = MGMT.can('pacientes', 'write'), wA = MGMT.can('pac_anamnese', 'write');
+  const wP = MGMT.can('pacientes', 'write') && S.patWrite, wA = MGMT.can('pac_anamnese', 'write') && S.patWrite;
   if (!MGMT.can('pac_anamnese')) { $('#an').classList.add('hidden'); $('#an-all').closest('label').classList.add('hidden'); }
   if (!wP) [f, fe].forEach(x => x.querySelectorAll('input, select, textarea').forEach(el => el.disabled = true));
   if (!wP && !wA) { $('.save-bar').classList.add('hidden'); $('#tab').insertAdjacentHTML('afterbegin', '<div class="ro-note">👁 Só leitura — a tua conta pode ver estes dados, mas não alterar.</div>'); }

@@ -34,7 +34,7 @@
     ['', 'Painel', '', 'painel', p => /\/Management\/(index\.html)?$/.test(p), null],
     ['Clínica', 'Pacientes', 'Pacientes/', 'pacientes', p => p.includes('/Pacientes/'), PAC],
     ['Clínica', 'Assimetrias Cranianas', 'Assimetrias/', 'assim', p => p.includes('/Assimetrias/'), ['assimetrias']],
-    ['Clínica', 'Passa-palavra', 'PassaPalavra/', 'passa', p => p.includes('/PassaPalavra/'), null],
+    ['Clínica', 'Notas Clínicas', 'NotasClinicas/', 'passa', p => p.includes('/NotasClinicas/') || p.includes('/PassaPalavra/'), null],
     ['Clínica', 'Agendamentos', 'https://buk.pt/joanateixeiraosteopata', 'agenda', () => false, null, true],
     ['Negócio', 'Vales', 'Vouchers/', 'vales', p => p.includes('/Vouchers/'), ['vales']],
     ['Administração', 'Definições', 'Definicoes/', 'defin', p => p.includes('/Definicoes/'), ['definicoes']],
@@ -122,8 +122,8 @@
     const login = document.getElementById('login');
     if (login) new MutationObserver(applyAccess).observe(login, { attributes: true, attributeFilter: ['class'] });
 
-    // notas de passa-palavra por ler: número no menu
-    const ppLink = [...nav.querySelectorAll('.sn-a')].find(a => LINKS[a.dataset.i][2] === 'PassaPalavra/');
+    // notas clínicas por ler: número no menu
+    const ppLink = [...nav.querySelectorAll('.sn-a')].find(a => LINKS[a.dataset.i][2] === 'NotasClinicas/');
     let ppBusy = false;
     const ppCount = async () => {
       const m = M(); if (!ppLink || ppBusy || !m || !m.configured || !m.access || !m.access.uid || !navigator.onLine) return;
@@ -134,10 +134,25 @@
         let b = ppLink.querySelector('.sn-badge');
         if (n && !b) { b = document.createElement('span'); b.className = 'sn-badge'; ppLink.appendChild(b); }
         if (b) { b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); }
-        ppLink.title = n ? `Passa-palavra — ${n} por ler` : 'Passa-palavra';
+        ppLink.title = n ? `Notas Clínicas — ${n} por ler` : 'Notas Clínicas';
       } catch (e) { /* sem contagem */ } finally { ppBusy = false; }
     };
-    window.addEventListener('mgmt:access', ppCount); window.addEventListener('mgmt:pp', ppCount); window.addEventListener('online', ppCount);
+    // pedidos de partilha pendentes (só para a administradora): número em Utilizadores
+    const usLink = [...nav.querySelectorAll('.sn-a')].find(a => LINKS[a.dataset.i][2] === 'Utilizadores/');
+    const reqCount = async () => {
+      const m = M(); if (!usLink || !m || !m.configured || !m.access || !m.access.admin || !navigator.onLine) return;
+      try {
+        const r = await m.sb.from('osteo_share_requests').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
+        const n = r.error ? 0 : (r.count || 0);
+        let b = usLink.querySelector('.sn-badge');
+        if (n && !b) { b = document.createElement('span'); b.className = 'sn-badge'; usLink.appendChild(b); }
+        if (b) { b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); }
+        usLink.title = n ? `Utilizadores — ${n} pedido(s) de partilha` : 'Utilizadores';
+      } catch (e) { /* sem contagem */ }
+    };
+    const both = () => { ppCount(); reqCount(); };
+    window.addEventListener('mgmt:access', both); window.addEventListener('mgmt:pp', both); window.addEventListener('online', both);
+    setTimeout(reqCount, 700); setInterval(reqCount, 120000);
     setTimeout(ppCount, 600); setInterval(ppCount, 120000);
     bar.querySelector('.bb-fb').onclick = () => window.MGMT_FEEDBACK && window.MGMT_FEEDBACK.open();
     const fb = document.createElement('script'); fb.src = hub + 'shared/feedback.js'; document.head.appendChild(fb);

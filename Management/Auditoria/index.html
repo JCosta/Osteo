@@ -70,6 +70,7 @@
   .msg.err{ color:var(--red); opacity:1; }
   .more{ display:flex; justify-content:center; margin-top:1rem; }
   .note{ font-size:.72rem; opacity:.65; text-align:center; margin-top:1.4rem; line-height:1.5; }
+  .em{ font-size:.78em; color:var(--muted, #5E6E67); font-weight:400; }
 </style>
 <link rel="stylesheet" href="../shared/theme.css">
 <script src="../shared/monitor.js"></script>
@@ -140,19 +141,34 @@
   const HIDE = new Set(['id','created_at','updated_at','patient_id','task_id','contact_id','created_by','user_id','view_count','last_viewed_at','key','clinic_id','usual_clinic_id','thumb_path']);
 
   let rows = [], patients = {}, offset = 0, done = false;
+  // nomes das pessoas (email → nome, id → nome) e dos perfis, para frases legíveis
+  const people = { byEmail: {}, byId: {} }, roles = {};
   const f = { period: '30', module: '', op: '', actor: '', q: '' };
 
   try {
     const p = await sb.from('plg_patients').select('id,name');
     (p.data || []).forEach(x => { patients[x.id] = x.name; });
   } catch (e) { /* nomes são opcionais */ }
+  try {
+    const [m, r, c, me] = await Promise.all([
+      sb.from('osteo_members').select('user_id,email,display_name'), sb.from('osteo_roles').select('id,name'),
+      sb.from('osteo_config').select('value').eq('key', 'perfil').maybeSingle(), MGMT.session(),
+    ]);
+    (m.data || []).forEach(x => { const n = x.display_name || x.email; people.byId[x.user_id] = n; if (x.email) people.byEmail[x.email.toLowerCase()] = n; });
+    (r.data || []).forEach(x => { roles[x.id] = x.name; });
+    // a administradora não está em osteo_members: usa o nome do perfil profissional
+    const adminName = (c.data && c.data.value && c.data.value.name) || (window.MGMT_CONFIG || {}).CLINIC_NAME || '';
+    if (me && me.user && MGMT.access && MGMT.access.admin && adminName) { people.byEmail[(me.user.email || '').toLowerCase()] = adminName; people.byId[me.user.id] = adminName; }
+  } catch (e) { /* nomes são opcionais */ }
+  const personName = id => people.byId[id] || '';
 
   /* ---------- descrição legível ---------- */
   const fmtDate = iso => { if (!iso) return ''; const [y, m, d] = String(iso).slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
   function isView(r){ return r.table_name === 'plg_shares' && r.op === 'UPDATE' && (r.changed || []).every(c => c === 'view_count' || c === 'last_viewed_at'); }
   function kind(r){ return isView(r) ? 'VIEW' : r.op; }
+  /** Nome de quem fez (sem HTML): "Nome (email)" ou só o email se o nome não for conhecido. */
   function actor(r){
-    if (r.actor_email) return r.actor_email;
+    if (r.actor_email) { const n = people.byEmail[r.actor_email.toLowerCase()]; return n && n !== r.actor_email ? `${n} (${r.actor_email})` : r.actor_email; }
     if (r.actor_role === 'anon') return 'Sem sessão (link partilhado)';
     if (r.actor_role === 'postgres' || r.actor_role === 'supabase_admin') return 'SQL Editor do Supabase';
     return r.actor_role || 'desconhecido';
@@ -176,12 +192,19 @@
       case 'osteo_templates': return d.title || '';
       case 'osteo_session_shares': return pat || '';
       case 'osteo_contacts': return [d.name, d.specialty].filter(Boolean).join(' · ');
+      case 'osteo_roles': return d.name || roles[r.row_id] || '';
+      case 'osteo_members': return d.display_name || d.email || personName(r.row_id) || '';
+      case 'osteo_feedback': return d.title || '';
+      case 'osteo_referrals': return [(d.patient && d.patient.name) || pat, d.to_name ? 'para ' + d.to_name : ''].filter(Boolean).join(' — ');
+      case 'osteo_patient_shares': return [pat, d.user_id ? 'com ' + (personName(d.user_id) || 'colega') : ''].filter(Boolean).join(' — ');
+      case 'osteo_share_requests': return [d.patient_name || pat, d.user_name ? 'com ' + d.user_name : ''].filter(Boolean).join(' — ');
       case 'osteo_config': return r.row_id === 'perfil' ? '(perfil profissional)' : r.row_id === 'vouchers' ? '(vales: serviços, clínicas, terapeutas)' : r.row_id;
       default: return r.row_id || '';
     }
   }
   function sentence(r){
-    const who = `<b>${esc(actor(r))}</b>`;
+    const em = r.actor_email, n = em && people.byEmail[em.toLowerCase()];
+    const who = n && n !== em ? `<b>${esc(n)}</b> <span class="em">(${esc(em)})</span>` : `<b>${esc(actor(r))}</b>`;
     const subj = subject(r);
     if (isView(r)) return `${who} abriu o relatório partilhado ${esc(subj)}`;
     if (r.table_name === 'plg_shares' && r.op === 'UPDATE' && (r.changed || []).includes('revoked') && r.new_data && r.new_data.revoked) return `${who} revogou a partilha do relatório ${esc(subj)}`;
@@ -197,6 +220,16 @@
     if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtDate(v);
     return esc(v);
   };
+  // ids → nomes nos detalhes (perfil, pessoas, paciente)
+  const PERSON_KEYS = new Set(['owner_id', 'to_user', 'from_user', 'requested_by', 'decided_by', 'user_id']);
+  const valK = (k, v) => {
+    if (v && k === 'role_id' && roles[v]) return esc(roles[v]);
+    if (v && PERSON_KEYS.has(k) && personName(v)) return esc(personName(v));
+    if (v && (k === 'recipient_patient_id') && patients[v]) return esc(patients[v]);
+    if (v && k === 'overrides' && typeof v === 'object') return Object.keys(v).length ? esc(Object.entries(v).map(([m, l]) => `${m}: ${({ none: 'sem acesso', read: 'leitura', write: 'escrita' })[l] || l}`).join(' · ')) : '<span style="opacity:.4">nenhuma</span>';
+    if (v && k === 'perms' && typeof v === 'object') return esc(Object.entries(v).map(([m, l]) => `${m}: ${({ none: 'sem acesso', read: 'leitura', write: 'escrita' })[l] || l}`).join(' · '));
+    return val(v);
+  };
   function diffTable(r){
     const o = r.old_data || {}, n = r.new_data || {};
     let keys = r.op === 'UPDATE' ? (r.changed || []) : Object.keys(r.op === 'DELETE' ? o : n);
@@ -204,8 +237,8 @@
     if (!keys.length) return '<div style="font-size:.75rem;opacity:.6">Sem detalhes adicionais.</div>';
     const head = r.op === 'UPDATE' ? '<tr><th>Campo</th><th>Antes</th><th>Depois</th></tr>' : '<tr><th>Campo</th><th>Valor</th></tr>';
     return `<table>${head}${keys.map(k => r.op === 'UPDATE'
-      ? `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td class="old">${val(o[k])}</td><td class="new">${val(n[k])}</td></tr>`
-      : `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td>${val((r.op === 'DELETE' ? o : n)[k])}</td></tr>`).join('')}</table>`;
+      ? `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td class="old">${valK(k, o[k])}</td><td class="new">${valK(k, n[k])}</td></tr>`
+      : `<tr><td class="f">${esc(FIELDS[k] || k)}</td><td>${valK(k, (r.op === 'DELETE' ? o : n)[k])}</td></tr>`).join('')}</table>`;
   }
 
   /* ---------- dados ---------- */
@@ -247,7 +280,7 @@
       <label>Período<select name="period"><option value="1">Últimas 24 h</option><option value="7">7 dias</option><option value="30" selected>30 dias</option><option value="365">12 meses</option><option value="all">Tudo</option></select></label>
       <label>Módulo<select name="module"><option value="">Todos</option>${Object.entries(MODULES).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('')}</select></label>
       <label>Ação<select name="op"><option value="">Todas</option><option value="INSERT">Criações</option><option value="UPDATE">Alterações</option><option value="DELETE">Remoções</option><option value="VIEW">Aberturas de relatórios partilhados</option></select></label>
-      <label>Utilizador<select name="actor"><option value="">Todos</option>${actors.map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('')}<option value="__anon">Sem sessão (links)</option></select></label>
+      <label>Utilizador<select name="actor"><option value="">Todos</option>${actors.map(a => `<option value="${esc(a)}">${esc(people.byEmail[a.toLowerCase()] ? people.byEmail[a.toLowerCase()] + ' (' + a + ')' : a)}</option>`).join('')}<option value="__anon">Sem sessão (links)</option></select></label>
       <label class="grow">Procurar<input name="q" type="search" placeholder="Nome do paciente, vale, texto…"></label>
       <button class="btn ghost" type="button" id="csv">Exportar CSV</button>
     </form>

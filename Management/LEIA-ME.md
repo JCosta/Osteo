@@ -10,6 +10,7 @@ Management/
 ├── shared/theme.css           Tema (cores e tipo de letra Plus Jakarta Sans) — carregado por último em todas as páginas
 ├── shared/brand.js            Barra de topo (logótipo, Feedback, Sair) e menu lateral recolhível com todas as áreas
 ├── shared/monitor.js          Monitorização de erros (Sentry), opcional e desligada por omissão
+├── shared/passa.js            Acesso às notas de passa-palavra (osteo_referrals)
 ├── shared/feedback.js         Botão 💬 Feedback na barra de topo (envia para a página Feedback/)
 ├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
 ├── shared/templates.js        Botão "📋 Modelos" (textos reutilizáveis) por cima dos campos de texto
@@ -29,6 +30,7 @@ Management/
 ├── Definicoes/               Perfil profissional (cédula), contactos profissionais e modelos de texto
 ├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
 ├── Utilizadores/             Só a administradora: pessoas, perfis e matriz de acessos (leitura/escrita por módulo)
+├── PassaPalavra/             Notas sobre pacientes entre a equipa (encaminhamento clínico / recado para a receção)
 ├── Feedback/                 Erros, melhorias e dúvidas da homologação (cada pessoa vê os seus; a equipa técnica trata todos)
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
@@ -158,3 +160,30 @@ Avaliado e **não** usado:
 Em todas as páginas há um botão **💬 Feedback** na barra de topo: tipo (erro, melhoria, dúvida, outro), resumo, detalhes, impacto e **até 3 imagens** — anexar ficheiro, colar uma captura (Ctrl+V) ou **📷 Capturar ecrã** (computador). Cada imagem pode ser **✏️ tapada** antes de enviar (arrastar sobre nomes ou dados de pacientes; o que fica tapado não se recupera). As imagens são reduzidas no browser (JPEG, máx. 1800 px) e guardadas no bucket **privado** `osteo-feedback`, numa pasta por pessoa: só quem enviou e a equipa técnica as veem, por links temporários. Migração: `supabase/migracoes/2026-12-16-feedback-anexos.sql`. Junta automaticamente a página e o separador (sem o `?id=` do paciente), o browser, o tamanho do ecrã e o último erro técnico (com emails, telefones e tokens apagados) — nunca o conteúdo do ecrã. Sem rede, o texto fica guardado no dispositivo e é enviado quando a rede voltar (as imagens não).
 
 A página **Feedback/** mostra a cada pessoa "Os meus pedidos", com o estado e a resposta. Quem tem o módulo *Feedback* (a administradora, ou a equipa técnica com esse acesso) vê todos, filtra por estado/tipo e responde: *Novo → Em análise → Planeado → Resolvido / Não avança*, com **resposta** (vista por quem enviou) e **notas técnicas** (internas).
+
+## Pacientes por profissional
+
+Cada paciente (e cada lembrete) tem um **responsável** (`owner_id`): quem o criou. Os que já existiam ficaram da administradora.
+
+- **Administradora:** vê todos. Na lista de Pacientes escolhe *Os meus pacientes* (por omissão), *Todos os profissionais* ou uma pessoa; os pacientes de outra pessoa mostram 👤 nome.
+- **Utilizadores:** em Utilizadores → *Pacientes visíveis*: **🔒 Só os seus** (por omissão — ex.: uma terapeuta da fala) ou **👥 Todos** (ex.: a receção da clínica). Dentro disso, os módulos continuam a decidir o que veem de cada ficha.
+- A regra está na base de dados em todas as tabelas da ficha, nos lembretes e nas fotos: uma colaboradora não abre uma ficha tua nem por link direto.
+- Só a administradora muda o responsável de um paciente (ou no SQL Editor).
+- A cópia offline do browser é de uma pessoa: se outra pessoa entrar no mesmo browser, a cópia anterior é apagada.
+
+## 🗣️ Passa-palavra
+
+Notas sobre um paciente para outra pessoa da plataforma — botão **🗣️ Passa-palavra** no topo da ficha. Dois tipos:
+
+| | 🩺 Encaminhamento clínico | 📋 Nota administrativa |
+|---|---|---|
+| Para quem | uma colega (ex.: terapia da fala) | a receção |
+| Conteúdo | motivo do encaminhamento, o que observei, o que gostava de saber de volta | mensagem (ex.: “vai precisar de muitas consultas — considerar o valor por consulta”) |
+| Do paciente | nome, idade (corrigida), semanas de gestação, EE, contacto (opcional) | nome, EE, contacto (opcional) — nada clínico |
+| Autorização | obrigatório confirmar que os pais autorizaram a partilha | não pede (a base de dados recusa campos clínicos neste tipo) |
+
+- Quem recebe vê **só a nota**, nunca a ficha. O menu mostra quantas notas estão por ler.
+- Página **Passa-palavra**: *Recebidas* e *Enviadas*. Quem recebe pode **responder** (a resposta aparece no Resumo da ficha de quem enviou), **arquivar** e, num encaminhamento clínico, **criar uma ficha sua** com o nome, a data de nascimento e o contacto (fica ligada à nota; a ficha de quem enviou continua só dela).
+- Quem envia pode anular a nota enquanto não for lida. Depois de enviada, ninguém muda o destinatário nem o paciente; quem recebe não altera o que foi escrito.
+- Precisa de rede (não entra na fila offline). Tudo fica na Auditoria.
+- Migração: `supabase/migracoes/2026-12-16-passa-palavra.sql`.

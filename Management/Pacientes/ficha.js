@@ -52,13 +52,14 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 })();
 
 async function loadAll() {
-  const [p, anam, sessions, assessments, consents, photos, meas, clinics, pshares] = await Promise.all([
+  const [p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs] = await Promise.all([
     PD.getPatient(pid), PD.getAnamnesis(pid),
     PD.list('osteo_sessions', pid, 'session_date'), PD.list('osteo_assessments', pid, 'assessed_on'),
     PD.list('osteo_consents', pid, 'granted_on'), PD.list('osteo_photos', pid, 'taken_on'),
     PD.measurements(pid), PD.clinics().catch(() => []), PD.list('osteo_session_shares', pid, 'created_at').catch(() => []),
+    navigator.onLine && window.PP ? PP.forPatient(pid).catch(() => []) : [],
   ]);
-  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics, pshares });
+  Object.assign(S, { p, anam, sessions, assessments, consents, photos, meas, clinics, pshares, refs: refs || [] });
   document.title = `${p.name} · Ficha`;
 }
 
@@ -88,6 +89,7 @@ function render() {
       <div class="acts">
         ${MGMT.can('pac_diario', 'write') ? `<button class="btn" id="h-session">＋ Sessão</button>
         <button class="btn ghost" id="h-review">📅 Revisão</button>` : ''}
+        <button class="btn ghost" id="h-pp" title="Nota de encaminhamento para uma colega (ex.: terapia da fala)">🗣️ Passa-palavra</button>
         ${p.phone || p.guardian_contact ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(String(p.phone || p.guardian_contact).replace(/\D/g, '').replace(/^(?!351)(9\d{8})$/, '351$1'))}">WhatsApp</a>` : ''}
       </div>
     </section>
@@ -95,6 +97,7 @@ function render() {
     <section id="tab"></section>`;
   document.querySelectorAll('.ptab').forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
   if ($('#h-session')) { $('#h-session').onclick = () => sessionModal(); $('#h-review').onclick = () => reviewModal(); }
+  $('#h-pp').onclick = () => ppModal();
   const on = $('.ptab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   if (chart) { chart.destroy(); chart = null; }
   ({ resumo: tabResumo, dados: tabDados, diario: tabDiario, avaliacao: tabAvaliacao,
@@ -144,6 +147,9 @@ function tabResumo() {
           <div class="tl" data-go="avaliacao" style="cursor:pointer"><div class="ic">${lastAssess ? '📊' : '⬜'}</div><div class="t">${lastAssess ? 'Última avaliação a ' + fmtDate(lastAssess.assessed_on) : 'Sem avaliações'}</div></div>
         </div>
       </div>
+      <div class="panel"><div class="panel-head"><h3>🗣️ Passa-palavra</h3><button class="btn ghost sm" id="r-pp">＋ Nova nota</button></div>
+        ${S.refs.length ? `<div class="pp-list">${S.refs.map(ppLine).join('')}</div>` : '<p class="usage-note" style="margin:.2rem 0 0">Notas de encaminhamento para colegas da plataforma (ex.: terapia da fala). Quem recebe vê só a nota, nunca a ficha.</p>'}
+      </div>
       <div class="panel"><h3>Dados principais</h3>
         <div class="kv">
           ${kv('Motivo', p.main_complaint || S.anam.motivo)}${kv('Encaminhado por', p.referred_by || S.anam.encaminhado)}
@@ -156,8 +162,82 @@ function tabResumo() {
   document.querySelectorAll('[data-go]').forEach(el => el.onclick = () => { location.hash = el.dataset.go; });
   $('#r-new').onclick = () => sessionModal();
   $('#r-review').onclick = () => reviewModal();
+  $('#r-pp').onclick = () => ppModal();
 }
 const kv = (l, v) => v ? `<div><span>${esc(l)}</span>${esc(v)}</div>` : '';
+
+/* ================= passa-palavra (nota de encaminhamento para uma colega) ================= */
+const PP_ST = { enviado: ['Enviada', 'novo'], lido: ['Lida', 'lido'], respondido: ['Respondida', 'resp'], arquivado: ['Arquivada', 'arq'] };
+function ppLine(r) {
+  const [l, c] = PP_ST[r.status] || PP_ST.enviado;
+  const mine = MGMT.access && r.from_user === MGMT.access.uid;
+  return `<div class="pp-it"><div class="pp-h"><b>${r.kind === 'admin' ? '📋 ' : '🩺 '}${mine ? '→ ' + esc(r.to_name || 'colega') : '← ' + esc(r.from_name || 'colega')}</b><span class="pp-st ${c}">${l}</span></div>
+    <div class="pp-m">${fmtDate(r.created_at.slice(0, 10))} · ${esc(r.reason.slice(0, 110))}${r.reason.length > 110 ? '…' : ''}</div>
+    ${r.reply ? `<div class="pp-reply">💬 ${esc(r.reply)}<small> — ${fmtDate((r.replied_at || r.updated_at).slice(0, 10))}</small></div>` : ''}</div>`;
+}
+async function ppModal() {
+  if (!navigator.onLine) { toast('Sem ligação: o passa-palavra só pode ser enviado com rede.'); return; }
+  let cols = [];
+  try { cols = await PP.colleagues(); } catch (e) { toast(MGMT.friendly(e)); return; }
+  const p = S.p, minor = PX.isMinor(profile()), cs = consentStatus('partilha_profissionais');
+  const last = S.sessions.slice().sort((a, b) => (b.session_date || '').localeCompare(a.session_date || ''))[0];
+  const lastObs = last ? [last.reason, last.motor_obs].filter(Boolean).join('\n\n') : '';
+  const contact = p.guardian_contact || p.phone || '';
+  const isRecep = c => /rece[çc]|secretar|administrativ/i.test(c.role || '');
+  const bg = openModal(`<h3>🗣️ Passa-palavra</h3>
+    <p class="hint">Nota sobre <b>${esc(p.name)}</b> para alguém da plataforma. Quem recebe vê <b>só esta nota</b> e a identificação mínima — não a ficha, o diário nem as fotos — e pode responder-te aqui.</p>
+    ${cols.length ? `<form id="ppf" class="form-grid">
+      <div class="full pp-kinds" role="radiogroup" aria-label="Tipo de nota">
+        <label><input type="radio" name="kind" value="clinica" checked><b>🩺 Encaminhamento clínico</b><small>para uma colega (ex.: terapia da fala)</small></label>
+        <label><input type="radio" name="kind" value="admin"><b>📋 Nota administrativa</b><small>para a receção: preço, faturação, marcações</small></label></div>
+      <label class="f full">Para *<select name="to" required><option value="">— escolhe —</option>${cols.map(c => `<option value="${esc(c.user_id)}" data-recep="${isRecep(c) ? 1 : 0}">${esc(c.name)}${c.role ? ' — ' + esc(c.role) : ''}</option>`).join('')}</select></label>
+      <label class="f full"><span class="pp-lbl-reason">Motivo do encaminhamento *</span><textarea name="reason" rows="3" required></textarea></label>
+      <label class="f full pp-cli">O que observei / útil saber${lastObs ? ' <button type="button" class="linkbtn" id="pp-last">usar o motivo e a observação da última sessão</button>' : ''}<textarea name="observations" rows="5" placeholder="Achados relevantes, o que já foi feito, o que os pais referem…"></textarea></label>
+      <label class="f full pp-cli">O que gostava de saber de volta <small>(opcional)</small><textarea name="ask" rows="2" placeholder="ex.: Se confirmas freio lingual curto, avisa-me para ajustar o tratamento."></textarea></label>
+      <div class="full pp-prev"><b>Quem recebe vê do paciente:</b> ${esc(p.name)}<span class="pp-cli">${p.birth_date ? ` · ${esc(age(p.birth_date, null, ga()))}` : ''}</span>${minor && p.guardian_name ? ` · EE: ${esc(p.guardian_name)}` : ''}
+        ${contact ? `<label class="chk" style="margin-top:.35rem"><input type="checkbox" name="contact" checked> Incluir o contacto (${esc(contact)})</label>` : ''}</div>
+      <label class="chk full pp-cli"><input type="checkbox" name="consent" ${cs.key === 'ok' ? 'checked' : ''}> ${minor ? 'Os pais autorizaram' : 'O paciente autorizou'} partilhar esta informação com a colega
+        <small>${cs.key === 'ok' ? `(consentimento “partilha com profissionais”: ${esc(cs.label.toLowerCase())})` : '(não há consentimento de partilha com profissionais registado na ficha)'}</small></label>
+      <p class="full usage-note pp-adm">Só o nome${contact ? ' e o contacto' : ''} — nada clínico. Escreve só o necessário para a receção tratar do assunto.</p>
+    </form>` : '<div class="empty-box">Ainda não há colegas na plataforma. A administradora pode criar acessos em Utilizadores.</div>'}
+    <div class="modal-error" id="pp-err"></div>
+    <div class="modal-actions"><button class="btn ghost" id="pp-c">${cols.length ? 'Cancelar' : 'Fechar'}</button>${cols.length ? '<button class="btn" id="pp-ok">Enviar</button>' : ''}</div>`, { wide: true });
+  bg.querySelector('#pp-c').onclick = closeModal;
+  if (!cols.length) return;
+  const f = bg.querySelector('#ppf'), err = bg.querySelector('#pp-err');
+  ['reason', 'observations', 'ask'].forEach(n => MGMT_TPL.attach(f[n], 'sessao'));
+  const draft = PU.autosave(f, `passa:${pid}`);
+  const kindNow = () => f.kind.value;
+  const setKind = () => {
+    const adm = kindNow() === 'admin';
+    bg.querySelectorAll('.pp-cli').forEach(el => el.classList.toggle('hidden', adm));
+    bg.querySelectorAll('.pp-adm').forEach(el => el.classList.toggle('hidden', !adm));
+    bg.querySelector('.pp-lbl-reason').textContent = adm ? 'Mensagem *' : 'Motivo do encaminhamento *';
+    f.reason.placeholder = adm ? 'ex.: Esta criança vai precisar de muitas consultas — preciso que o valor por consulta seja considerado.' : 'ex.: Sucção fraca e pouca lalação para a idade — peço avaliação de terapia da fala.';
+  };
+  f.querySelectorAll('[name=kind]').forEach(r => r.onchange = setKind);
+  // escolher alguém da receção sugere logo a nota administrativa (e vice-versa)
+  f.to.onchange = () => { const o = f.to.selectedOptions[0]; if (o && o.value) { f.kind.value = o.dataset.recep === '1' ? 'admin' : 'clinica'; setKind(); } };
+  setKind();
+  const lb = bg.querySelector('#pp-last'); if (lb) lb.onclick = () => { f.observations.value = (f.observations.value ? f.observations.value + '\n\n' : '') + lastObs; };
+  bg.querySelector('#pp-ok').onclick = async () => {
+    err.textContent = '';
+    const to = cols.find(c => c.user_id === f.to.value);
+    if (!to) { err.textContent = 'Escolhe a colega.'; return; }
+    const adm = kindNow() === 'admin';
+    if (f.reason.value.trim().length < 3) { err.textContent = adm ? 'Escreve a mensagem.' : 'Escreve o motivo do encaminhamento.'; f.reason.focus(); return; }
+    if (!adm && !f.consent.checked) { err.textContent = `Confirma que ${minor ? 'os pais autorizaram' : 'o paciente autorizou'} a partilha.`; return; }
+    const ct = f.contact && f.contact.checked ? contact : null;
+    const patient = adm ? { name: p.name, guardian_name: minor ? (p.guardian_name || null) : null, contact: ct }
+      : { name: p.name, birth_date: p.birth_date || null, profile: profile(), gestation_weeks: ga() || null, guardian_name: minor ? (p.guardian_name || null) : null, contact: ct };
+    try {
+      bg.querySelector('#pp-ok').disabled = true;
+      await PP.send({ kind: adm ? 'admin' : 'clinica', patient_id: p.id, to_user: to.user_id, to_name: to.name, patient, reason: f.reason.value.trim(),
+        observations: adm ? null : (f.observations.value.trim() || null), ask: adm ? null : (f.ask.value.trim() || null), consent_confirmed: !adm });
+      draft.clear(); closeModal(); toast(`Enviado para ${to.name}`); await refresh(S.tab);
+    } catch (e) { err.textContent = MGMT.friendly(e); bg.querySelector('#pp-ok').disabled = false; }
+  };
+}
 
 /* ================= próxima revisão ================= */
 function reviewModal(preset) {

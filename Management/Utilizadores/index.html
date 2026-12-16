@@ -115,6 +115,18 @@
     ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab] ? ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab]() : renderMatrix();
   }
 
+  const scopeSel = m => `<select class="lv scope ${m.patient_scope === 'todos' ? 'read' : 'none'}" data-su="${m.user_id}" aria-label="Pacientes visíveis para ${esc(m.display_name || m.email)}">
+      <option value="proprios" ${m.patient_scope !== 'todos' ? 'selected' : ''}>🔒 Só os seus</option><option value="todos" ${m.patient_scope === 'todos' ? 'selected' : ''}>👥 Todos</option></select>`;
+  function wireScope() {
+    $('#tabc').querySelectorAll('select.scope').forEach(sel => sel.onchange = async () => {
+      const m = S.members.find(x => x.user_id === sel.dataset.su), who = m.display_name || m.email;
+      if (sel.value === 'todos' && !confirm(`${who} passa a ver as fichas de TODOS os pacientes (incluindo os teus), dentro dos módulos a que tem acesso. Confirmas?`)) { sel.value = m.patient_scope || 'proprios'; return; }
+      sel.disabled = true;
+      const { error } = await sb.from('osteo_members').update({ patient_scope: sel.value }).eq('user_id', m.user_id);
+      if (error) { toast(MGMT.friendly(error)); sel.disabled = false; return; }
+      m.patient_scope = sel.value; toast(`${who}: ${sel.value === 'todos' ? 'vê todos os pacientes' : 'vê só os seus pacientes'}`); render();
+    });
+  }
   /* ---------- matriz: módulos × pessoas ---------- */
   function rowsFor(cols, cell) {
     let g = '', out = '';
@@ -130,12 +142,15 @@
       <div class="row-h"><div><h2>Matriz de acessos</h2><p class="sub" style="margin:0">Cada coluna é uma pessoa. O valor vem do perfil; mudar uma célula cria uma <b>exceção</b> só para essa pessoa (contorno amarelo).</p></div>
         <button class="btn" id="m-new">+ Novo utilizador</button></div>
       ${ms.length ? `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mod">Módulo</th>${ms.map(m => `<th>${esc(m.display_name || m.email)}<small>${esc((roleOf(m) || {}).name || 'sem perfil')}${m.active ? '' : ' · desativado'}</small></th>`).join('')}</tr></thead>
-        <tbody>${rowsFor(ms, (m, mod) => { const v = eff(m, mod.key), o = m.overrides && mod.key in m.overrides; return lvSel(v, `data-u="${m.user_id}" data-k="${mod.key}" title="${o ? 'Exceção (o perfil diz: ' + LV[roleLv(roleOf(m), mod.key)] + ')' : 'Do perfil'}"`, mod, o ? 'ovr' : ''); })}</tbody></table></div>
+        <tbody><tr class="grp"><td class="mod">Que pacientes vê</td>${ms.map(() => '<td></td>').join('')}</tr>
+          <tr><td class="mod"><b>Pacientes visíveis</b><small>“só os seus”: os que a pessoa criou · “todos”: também os teus (ex.: receção)</small></td>${ms.map(m => `<td class="c">${scopeSel(m)}</td>`).join('')}</tr>
+          ${rowsFor(ms, (m, mod) => { const v = eff(m, mod.key), o = m.overrides && mod.key in m.overrides; return lvSel(v, `data-u="${m.user_id}" data-k="${mod.key}" title="${o ? 'Exceção (o perfil diz: ' + LV[roleLv(roleOf(m), mod.key)] + ')' : 'Do perfil'}"`, mod, o ? 'ovr' : ''); })}</tbody></table></div>
         <div class="legend"><span><i style="background:#E3F1E9"></i>Escrita — ver e alterar</span><span><i style="background:#EEF3F8"></i>Leitura — só ver</span><span><i style="background:#FAFAFA;border:1px solid #ddd"></i>Sem acesso — não aparece</span><span><i style="background:#fff;box-shadow:0 0 0 2px #E8B04A"></i>Exceção à regra do perfil</span></div>`
         : `<div class="msg">Ainda não há outros utilizadores. Tu (administradora) tens acesso total.<br><br><button class="btn" id="m-new2">+ Criar o primeiro utilizador</button></div>`}
       <p class="note" style="margin-top:.9rem">A administradora tem sempre acesso total e é a única que vê esta página. “Modelos de texto” e “Contactos profissionais” podem ser usados por todos; o módulo Definições controla quem os altera. Apagar uma ficha de paciente inteira é só da administradora.</p>
     </section>`;
     ['#m-new', '#m-new2'].forEach(s => { const b = $(s); if (b) b.onclick = newUser; });
+    wireScope();
     $('#tabc').querySelectorAll('select.lv[data-u]').forEach(sel => sel.onchange = async () => {
       const m = S.members.find(x => x.user_id === sel.dataset.u), k = sel.dataset.k;
       const ov = Object.assign({}, m.overrides || {});
@@ -152,12 +167,13 @@
     $('#tabc').innerHTML = `<section class="panel">
       <div class="row-h"><h2>Pessoas com acesso</h2><button class="btn" id="m-new">+ Novo utilizador</button></div>
       ${S.info === null ? `<p class="ro-note">⚠ ${esc(S.fnErr)} Sem ela não é possível criar contas nem mudar palavras-passe daqui; as permissões funcionam na mesma.</p>` : ''}
-      <table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead><tbody>
-        <tr><td class="nm"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small></td><td data-l="Perfil"><span class="tag admin">Administradora</span></td><td data-l="Estado">Ativa</td><td data-l="Última entrada">agora</td><td class="acts"><small class="note">acesso total</small></td></tr>
+      <table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Pacientes</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead><tbody>
+        <tr><td class="nm"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small></td><td data-l="Perfil"><span class="tag admin">Administradora</span></td><td data-l="Pacientes">todos</td><td data-l="Estado">Ativa</td><td data-l="Última entrada">agora</td><td class="acts"><small class="note">acesso total</small></td></tr>
         ${S.members.map(m => `<tr data-u="${m.user_id}">
           <td class="nm"><b>${esc(m.display_name || '—')}</b><small>${esc(m.email)}</small></td>
           <td data-l="Perfil"><select class="lv role" data-u="${m.user_id}" style="max-width:220px"><option value="">— sem perfil —</option>${S.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
             ${Object.keys(m.overrides || {}).length ? `<small class="note"> + ${Object.keys(m.overrides).length} exceç${Object.keys(m.overrides).length === 1 ? 'ão' : 'ões'}</small>` : ''}</td>
+          <td data-l="Pacientes">${scopeSel(m)}</td>
           <td data-l="Estado">${m.active ? '<span class="tag">Ativo</span>' : '<span class="tag off">Desativado</span>'}</td>
           <td data-l="Última entrada">${S.info && S.info[m.user_id] ? fmt(S.info[m.user_id].last_sign_in_at) : '—'}</td>
           <td class="acts"><button class="btn ghost sm" data-a="pw">Palavra-passe</button> <button class="btn ghost sm" data-a="act">${m.active ? 'Desativar' : 'Reativar'}</button> <button class="btn danger sm" data-a="del">Apagar</button></td></tr>`).join('')}
@@ -165,6 +181,7 @@
       <p class="note" style="margin-top:.8rem"><b>Desativar</b> corta o acesso de imediato e guarda o histórico (recomendado quando alguém sai). <b>Apagar</b> remove a conta; os registos que criou ficam, e a auditoria continua a mostrar quem os fez.</p>
     </section>`;
     $('#m-new').onclick = newUser;
+    wireScope();
     $('#tabc').querySelectorAll('select.role').forEach(sel => sel.onchange = async () => {
       const { error } = await sb.from('osteo_members').update({ role_id: sel.value || null }).eq('user_id', sel.dataset.u);
       if (error) return toast(MGMT.friendly(error));

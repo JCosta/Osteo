@@ -15,6 +15,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="../shared/config.js"></script>
 <script src="../shared/auth.js"></script>
+<script src="../shared/passa.js"></script>
 <script src="../shared/offline.js"></script>
 <script src="forms.js"></script>
 <script src="common.js"></script>
@@ -65,6 +66,7 @@
     <div class="filters-row">
       <select id="f-profile" aria-label="Filtrar por perfil"><option value="">Todos os perfis</option></select>
       <select id="f-clinic" aria-label="Filtrar por clínica"><option value="">Todas as clínicas</option></select>
+      <select id="f-owner" class="hidden" aria-label="Filtrar por profissional responsável"><option value="me">Os meus pacientes</option><option value="">Todos os profissionais</option></select>
       <select id="f-sort" aria-label="Ordenar">
         <option value="name">Ordenar: nome</option>
         <option value="recent">Ordenar: última consulta</option>
@@ -94,6 +96,17 @@ let patients = [], clinics = [], filter = 'active';
   try { clinics = await PD.clinics(); } catch (e) { clinics = []; }
   clinics.forEach(c => $('#f-clinic').insertAdjacentHTML('beforeend', `<option value="${esc(c.id)}">${esc(c.name)}</option>`));
   ['#f-profile', '#f-clinic', '#f-sort'].forEach(s => $(s).onchange = render);
+  // quem vê pacientes de outras profissionais (administradora ou "todos") escolhe de quem
+  const acc = MGMT.access || {};
+  if (acc.scope === 'todos' || acc.admin) {
+    try { owners = Object.fromEntries((await PP.colleagues()).map(c => [c.user_id, c.name])); } catch (e) { owners = {}; }
+    Object.entries(owners).forEach(([id, n]) => $('#f-owner').insertAdjacentHTML('beforeend', `<option value="${esc(id)}">${esc(n)}</option>`));
+    // por omissão: a administradora vê os seus; quem tem "todos" (ex.: receção) vê todos
+    const def = acc.admin ? 'me' : ''; let saved = def; try { saved = localStorage.getItem('mgmt-pac-owner') ?? def; } catch (e) { /* ignora */ }
+    $('#f-owner').value = [...$('#f-owner').options].some(o => o.value === saved) ? saved : def;
+    $('#f-owner').classList.remove('hidden');
+    $('#f-owner').onchange = () => { try { localStorage.setItem('mgmt-pac-owner', $('#f-owner').value); } catch (e) { /* ignora */ } render(); };
+  }
   $('#search').oninput = render;
   document.querySelectorAll('#filter-tabs .tab').forEach(b => b.onclick = () => {
     document.querySelectorAll('#filter-tabs .tab').forEach(x => x.classList.toggle('active', x === b));
@@ -112,9 +125,19 @@ async function load(){
   render();
 }
 
+let owners = {};
+function mineFilter(){
+  const sel = $('#f-owner'), acc = MGMT.access || {}, me = acc.uid;
+  if (!MGMT.configured || sel.classList.contains('hidden') || !me) return () => true;
+  const v = sel.value;
+  if (v === 'me') return p => p.owner_id === me || (!p.owner_id && acc.admin);
+  if (v) return p => p.owner_id === v;
+  return () => true;
+}
 function render(){
   const today = todayISO();
-  const active = patients.filter(p => !p.archived);
+  const base = patients.filter(mineFilter());
+  const active = base.filter(p => !p.archived);
   const dd = p => p.next_review_date ? daysBetween(today, p.next_review_date) : null;
   $('#k-active').textContent = active.length;
   $('#k-review').textContent = active.filter(p => { const d = dd(p); return d != null && d >= 0 && d <= 7; }).length;
@@ -122,7 +145,7 @@ function render(){
   $('#k-asym').textContent = active.filter(p => p.asymmetry_tracking).length;
 
   const q = $('#search').value.trim().toLowerCase(), prof = $('#f-profile').value, cl = $('#f-clinic').value;
-  let list = patients.filter(p =>
+  let list = base.filter(p =>
     (filter === 'all' || (filter === 'archived' ? p.archived : !p.archived)) &&
     (filter !== 'review' || (p.next_review_date && dd(p) <= 14)) &&
     (!prof || (p.profile || 'bebe') === prof) &&
@@ -134,7 +157,7 @@ function render(){
   else list.sort((a, b) => a.name.localeCompare(b.name, 'pt'));
 
   if (!list.length) {
-    $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1">${patients.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
+    $('#list').innerHTML = `<div class="empty" style="grid-column:1/-1">${base.length ? 'Nenhum paciente corresponde aos filtros.' : 'Ainda não há pacientes. Começa por “+ Novo paciente”.'}</div>`;
     return;
   }
   $('#list').innerHTML = list.map(p => {
@@ -149,6 +172,7 @@ function render(){
         ${p.asymmetry_tracking ? '<span class="tag asym">Assimetria craniana</span>' : ''}
         ${p.alerts ? '<span class="tag alert">⚠ Alerta</span>' : ''}
         ${p.archived ? '<span class="tag">Alta</span>' : ''}
+        ${p.owner_id && MGMT.access && p.owner_id !== MGMT.access.uid && owners[p.owner_id] ? `<span class="tag owner">👤 ${esc(owners[p.owner_id])}</span>` : ''}
       </div>
       <div class="ft"><span>${p.last_visit ? 'Última consulta ' + fmtDate(p.last_visit) : 'Sem consultas registadas'}</span>${reviewBadge(p.next_review_date)}</div>
     </article>`;

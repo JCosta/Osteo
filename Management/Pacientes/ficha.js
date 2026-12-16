@@ -12,6 +12,16 @@ const TABS = [
   ['resumo', 'Resumo'], ['dados', 'Dados e anamnese'], ['diario', 'Diário clínico'],
   ['avaliacao', 'Avaliação'], ['assimetria', 'Assimetria craniana'], ['fotos', 'Fotos'], ['consentimentos', 'Consentimentos'],
 ];
+// separador → módulos de permissão (ver shared/auth.js); o Resumo é para todos
+const TAB_MOD = { dados: ['pacientes', 'pac_anamnese'], diario: ['pac_diario'], avaliacao: ['pac_avaliacao'],
+  assimetria: ['assimetrias'], fotos: ['pac_fotos', 'assimetrias'], consentimentos: ['pac_consent'] };
+const canTab = (t, need) => !TAB_MOD[t] || MGMT.canAny(TAB_MOD[t], need);
+/** Separador só de leitura: campos bloqueados, botões de ação escondidos (a base de dados recusa na mesma). */
+function lockTab(root) {
+  root.classList.add('ro');
+  root.querySelectorAll('input, select, textarea').forEach(el => { if (!el.closest('.ro-ok')) el.disabled = true; });
+  if (!root.querySelector(':scope > .ro-note')) root.insertAdjacentHTML('afterbegin', '<div class="ro-note">👁 Só leitura — a tua conta pode ver este separador, mas não alterar.</div>');
+}
 const profile = () => S.p.profile || 'bebe';
 const ga = () => (S.anam && S.anam.gestacao_semanas) || null;   // semanas de gestação (anamnese) → idade corrigida
 const showAsym = () => S.p.asymmetry_tracking || ['bebe', 'crianca'].includes(profile());
@@ -22,7 +32,7 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
 
 (async function init() {
   if (!MGMT.configured) { $('#no-config').classList.remove('hidden'); $('#loading').remove(); return; }
-  const s = await MGMT.requireAdmin();
+  const s = await MGMT.requireModule(['pacientes','pac_anamnese','pac_diario','pac_avaliacao','pac_fotos','pac_consent','assimetrias'], 'Pacientes');
   $('#who').textContent = (s && s.user && s.user.email) || '';
   $('#top-actions').classList.remove('hidden');
   $('#btn-logout').onclick = () => MGMT.signOut();
@@ -56,7 +66,7 @@ async function loadAll() {
 function render() {
   const p = S.p, pr = PX.PROFILES[profile()] || PX.PROFILES.adulto;
   const counts = { diario: S.sessions.length, avaliacao: S.assessments.length, fotos: S.photos.length + S.meas.filter(m => m.photo_path).length, assimetria: S.meas.length };
-  const tabs = TABS.filter(t => t[0] !== 'assimetria' || showAsym());
+  const tabs = TABS.filter(t => (t[0] !== 'assimetria' || showAsym()) && canTab(t[0]));
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'resumo';
   const contact = [p.phone, p.email, p.guardian_contact].filter(Boolean)[0];
   $('#main').innerHTML = `
@@ -76,20 +86,20 @@ function render() {
         ${p.alerts ? `<div class="tag alert" style="margin-top:.5rem;white-space:normal;border-radius:10px;padding:.35rem .7rem">⚠ ${esc(p.alerts)}</div>` : ''}
       </div>
       <div class="acts">
-        <button class="btn" id="h-session">＋ Sessão</button>
-        <button class="btn ghost" id="h-review">📅 Revisão</button>
+        ${MGMT.can('pac_diario', 'write') ? `<button class="btn" id="h-session">＋ Sessão</button>
+        <button class="btn ghost" id="h-review">📅 Revisão</button>` : ''}
         ${p.phone || p.guardian_contact ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${esc(String(p.phone || p.guardian_contact).replace(/\D/g, '').replace(/^(?!351)(9\d{8})$/, '351$1'))}">WhatsApp</a>` : ''}
       </div>
     </section>
     <nav class="ptabs" role="tablist">${tabs.map(([k, l]) => `<button class="ptab ${k === S.tab ? 'on' : ''}" data-t="${k}" role="tab">${l}${counts[k] ? `<span class="n">${counts[k]}</span>` : ''}</button>`).join('')}</nav>
     <section id="tab"></section>`;
   document.querySelectorAll('.ptab').forEach(b => b.onclick = () => { location.hash = b.dataset.t; });
-  $('#h-session').onclick = () => sessionModal();
-  $('#h-review').onclick = () => reviewModal();
+  if ($('#h-session')) { $('#h-session').onclick = () => sessionModal(); $('#h-review').onclick = () => reviewModal(); }
   const on = $('.ptab.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
   if (chart) { chart.destroy(); chart = null; }
   ({ resumo: tabResumo, dados: tabDados, diario: tabDiario, avaliacao: tabAvaliacao,
      assimetria: tabAssimetria, fotos: tabFotos, consentimentos: tabConsent })[S.tab]();
+  if (S.tab !== 'dados' && S.tab !== 'resumo' && !canTab(S.tab, 'write')) lockTab($('#tab'));
 }
 async function refresh(tab) { await loadAll(); if (tab) { S.tab = tab; history.replaceState(null, '', '#' + tab); } render(); }
 
@@ -268,6 +278,7 @@ function tabDados() {
     secWire($('#an'));
     $('#an').querySelectorAll('textarea').forEach(t => MGMT_TPL.attach(t, 'sessao'));
     $('#an-prof').textContent = PX.PROFILES[pr].label;
+    if (!MGMT.can('pac_anamnese', 'write')) $('#an').querySelectorAll('input, select, textarea').forEach(el => el.disabled = true);
   };
   const keepDraft = () => { if ($('#an').children.length) Object.assign(S.draft, collectAnam()); };
   const sync = () => {
@@ -278,6 +289,11 @@ function tabDados() {
     secCount();
   };
   drawAnam(); sync();
+  const wP = MGMT.can('pacientes', 'write'), wA = MGMT.can('pac_anamnese', 'write');
+  if (!MGMT.can('pac_anamnese')) { $('#an').classList.add('hidden'); $('#an-all').closest('label').classList.add('hidden'); }
+  if (!wP) [f, fe].forEach(x => x.querySelectorAll('input, select, textarea').forEach(el => el.disabled = true));
+  if (!wP && !wA) { $('.save-bar').classList.add('hidden'); $('#tab').insertAdjacentHTML('afterbegin', '<div class="ro-note">👁 Só leitura — a tua conta pode ver estes dados, mas não alterar.</div>'); }
+  if (!(MGMT.access && MGMT.access.admin) && MGMT.configured) $('#pd-del').closest('div').classList.add('hidden');
   secWire($('#tab'));
   $('#sec-open').onclick = () => secAll(true);
   $('#sec-close').onclick = () => secAll(false);
@@ -305,10 +321,10 @@ function tabDados() {
     Object.keys(data).forEach(k => { if (data[k] === '' || data[k] == null || (typeof data[k] === 'number' && isNaN(data[k]))) delete data[k]; });
     try {
       $('#pd-save').disabled = true;
-      await PD.savePatient(d);
-      await PD.saveAnamnesis(pid, data);
+      if (wP) await PD.savePatient(d);
+      if (wA) await PD.saveAnamnesis(pid, data);
       draft.clear(); S.dirty = false; S.draft = null; toast('Ficha guardada'); await refresh('dados');
-    } catch (e) { err.textContent = e.message; $('#pd-save').disabled = false; }
+    } catch (e) { err.textContent = MGMT.friendly(e); $('#pd-save').disabled = false; }
   };
   $('#pd-del').onclick = () => {
     const bg = openModal(`<h3>Apagar ficha</h3><p class="hint">Apaga definitivamente a ficha, anamnese, sessões, avaliações, medições, fotos e consentimentos de <b>${esc(p.name)}</b>. Isto não se pode desfazer — para dar alta, usa antes “Alta / arquivar”.</p>
@@ -348,12 +364,12 @@ function tabDiario() {
   document.querySelectorAll('[data-par]').forEach(b => b.onclick = () => parentModal(S.sessions.find(x => x.id === b.dataset.par)));
   document.querySelectorAll('[data-revp]').forEach(b => b.onclick = async () => {
     if (!confirm('Revogar este link? Os pais deixam de conseguir abrir o resumo.')) return;
-    try { await PD.revokeParentSummary(b.dataset.revp); toast('Link revogado'); await refresh('diario'); } catch (e) { alert(e.message); }
+    try { await PD.revokeParentSummary(b.dataset.revp); toast('Link revogado'); await refresh('diario'); } catch (e) { alert(MGMT.friendly(e)); }
   });
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => sessionModal(S.sessions.find(x => x.id === b.dataset.ed)));
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     if (!confirm('Apagar este registo de sessão?')) return;
-    try { await PD.remove('osteo_sessions', b.dataset.dl); toast('Sessão apagada'); await refresh(); } catch (e) { alert(e.message); }
+    try { await PD.remove('osteo_sessions', b.dataset.dl); toast('Sessão apagada'); await refresh(); } catch (e) { alert(MGMT.friendly(e)); }
   });
 }
 /* ================= resumo da consulta para os pais ================= */
@@ -408,7 +424,7 @@ function parentModal(s) {
         next_review_date: f.review && f.review.checked ? review : null, days: Number(f.days.value) });
       draft.clear();
       showParentResult(bg, share, s);
-    } catch (e) { err.textContent = e.message; bg.querySelector('#pf-ok').disabled = false; }
+    } catch (e) { err.textContent = MGMT.friendly(e); bg.querySelector('#pf-ok').disabled = false; }
   };
 }
 function waNumber(n) { const d = String(n || '').replace(/\D/g, ''); return /^9\d{8}$/.test(d) ? '351' + d : d; }
@@ -510,7 +526,7 @@ function tabAvaliacao() {
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => assessModal(S.assessments.find(x => x.id === b.dataset.ed)));
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     if (!confirm('Apagar esta avaliação?')) return;
-    try { await PD.remove('osteo_assessments', b.dataset.dl); await refresh('avaliacao'); } catch (e) { alert(e.message); }
+    try { await PD.remove('osteo_assessments', b.dataset.dl); await refresh('avaliacao'); } catch (e) { alert(MGMT.friendly(e)); }
   });
   const cv = $('#a-chart');
   if (cv && window.Chart) {
@@ -555,7 +571,7 @@ function tabAssimetria() {
       ${p.birth_date ? '' : '<p class="modal-error">É precisa a data de nascimento (separador “Dados”).</p>'}
       <button class="btn" id="as-on" ${p.birth_date ? '' : 'disabled'}>Ativar acompanhamento</button></div>`;
     const b = $('#as-on'); if (b) b.onclick = async () => {
-      try { await PD.savePatient({ id: pid, asymmetry_tracking: true, diagnosis: p.diagnosis || 'plagiocefalia' }); toast('Acompanhamento ativado'); await refresh('assimetria'); } catch (e) { alert(e.message); }
+      try { await PD.savePatient({ id: pid, asymmetry_tracking: true, diagnosis: p.diagnosis || 'plagiocefalia' }); toast('Acompanhamento ativado'); await refresh('assimetria'); } catch (e) { alert(MGMT.friendly(e)); }
     };
     return;
   }
@@ -625,7 +641,7 @@ async function photoModal(x) {
     <div class="modal-actions">${x.src === 'photo' ? '<button class="btn danger" id="ph-del" style="margin-right:auto">Apagar</button>' : '<span class="usage-note" style="margin-right:auto">Esta foto pertence a uma medição craniana.</span>'}<button class="btn ghost" id="ph-c">Fechar</button></div>`, { wide: true });
   bg.querySelector('#ph-c').onclick = closeModal;
   const d = bg.querySelector('#ph-del');
-  if (d) d.onclick = async () => { if (!confirm('Apagar esta foto?')) return; try { await PD.deletePhoto(x.row); closeModal(); toast('Foto apagada'); await refresh('fotos'); } catch (e) { alert(e.message); } };
+  if (d) d.onclick = async () => { if (!confirm('Apagar esta foto?')) return; try { await PD.deletePhoto(x.row); closeModal(); toast('Foto apagada'); await refresh('fotos'); } catch (e) { alert(MGMT.friendly(e)); } };
 }
 async function compareModal(pair) {
   const urls = await PD.signedUrls(pair.map(x => x.path));
@@ -679,11 +695,11 @@ function tabConsent() {
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => consentModal(b.dataset.add));
   document.querySelectorAll('[data-rev]').forEach(b => b.onclick = async () => {
     if (!confirm('Registar a revogação deste consentimento com a data de hoje?')) return;
-    try { await PD.save('osteo_consents', { id: b.dataset.rev, revoked_on: todayISO() }); toast('Consentimento revogado'); await refresh('consentimentos'); } catch (e) { alert(e.message); }
+    try { await PD.save('osteo_consents', { id: b.dataset.rev, revoked_on: todayISO() }); toast('Consentimento revogado'); await refresh('consentimentos'); } catch (e) { alert(MGMT.friendly(e)); }
   });
   document.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => {
     if (!confirm('Apagar este registo? Usa apenas para corrigir um engano — para retirar uma autorização usa “Revogar”.')) return;
-    try { await PD.remove('osteo_consents', b.dataset.dl); await refresh('consentimentos'); } catch (e) { alert(e.message); }
+    try { await PD.remove('osteo_consents', b.dataset.dl); await refresh('consentimentos'); } catch (e) { alert(MGMT.friendly(e)); }
   });
 }
 function consentModal(type) {

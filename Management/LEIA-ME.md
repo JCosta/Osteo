@@ -10,6 +10,7 @@ Management/
 ├── shared/theme.css           Tema (cores e tipo de letra Plus Jakarta Sans) — carregado por último em todas as páginas
 ├── shared/brand.js            Barra superior com o logótipo, menu dos módulos e botão Sair
 ├── shared/monitor.js          Monitorização de erros (Sentry), opcional e desligada por omissão
+├── shared/feedback.js         Botão 💬 Feedback na barra de topo (envia para a página Feedback/)
 ├── shared/tasks.js / .css     Lembretes da página inicial (tarefas com datas e notas, recolhíveis)
 ├── shared/templates.js        Botão "📋 Modelos" (textos reutilizáveis) por cima dos campos de texto
 ├── shared/offline.js          Cópia local + fila de envio (gravar com Wi-Fi instável ou sem rede)
@@ -27,9 +28,12 @@ Management/
 ├── Plagiocefalias/            só redirecionamentos (links antigos já enviados aos pais)
 ├── Definicoes/               Perfil profissional (cédula), contactos profissionais e modelos de texto
 ├── Auditoria/                Registo de tudo o que é criado, alterado ou apagado
+├── Utilizadores/             Só a administradora: pessoas, perfis e matriz de acessos (leitura/escrita por módulo)
+├── Feedback/                 Erros, melhorias e dúvidas da homologação (cada pessoa vê os seus; a equipa técnica trata todos)
 └── supabase/
     ├── schema.sql             Tabelas, regras de acesso (RLS), configuração inicial
-    └── functions/osteo-publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
+    ├── functions/osteo-publish-voucher/index.ts   Publica o HTML do vale no GitHub Pages
+    └── functions/osteo-users/index.ts             Cria contas, repõe palavras-passe e apaga contas (só administradora)
 ```
 
 Os vales publicados continuam em `Vouchers/{clínica}/generated/`, com os mesmos endereços de sempre. Os endereços antigos (`/Vouchers/management.html`, `/Vouchers/generator.html` e as cópias em `reikizen/`) redirecionam para as páginas novas.
@@ -121,3 +125,36 @@ O que é enviado: só a mensagem técnica do erro, a página (sem parâmetros ne
 Avaliado e **não** usado:
 - **PostHog (análise de utilização / gravação de sessões):** com uma ou duas utilizadoras não há estatística útil, e a gravação de sessões só mascara campos de texto — nomes e dados clínicos mostrados no ecrã podiam sair. Não compensa o risco com dados de saúde.
 - **Vercel:** o plano gratuito é só para uso pessoal/não comercial; uso profissional exige o plano Pro pago. O GitHub Pages já serve bem um site estático.
+
+## Utilizadores e permissões
+
+**Modelo.** A administradora (tabela `osteo_admins`) tem acesso total e é a única que vê o menu **Utilizadores**. As outras pessoas (`osteo_members`) têm um **perfil** (`osteo_roles`) e, se for preciso, **exceções** só para elas. Em cada módulo o nível é *Sem acesso*, *Leitura* ou *Escrita*: nível efetivo = exceção da pessoa › perfil › sem acesso.
+
+| Módulo | O que controla |
+|---|---|
+| Lembretes | lembretes do painel (as revisões marcadas no Diário criam lembrete na mesma) |
+| Pacientes · Lista e identificação | nome, contactos, alertas, notas internas, alta |
+| Pacientes · Anamnese / Diário clínico / Avaliação / Fotos / Consentimentos | cada separador da ficha |
+| Assimetrias Cranianas | medições, gráficos, relatórios e links para os pais |
+| Vales | gestão, gerador (precisa de escrita) e configuração |
+| Definições | alterar perfil profissional, contactos e modelos (usar modelos e contactos é para todos) |
+| Auditoria | só leitura |
+| Feedback | ver e tratar o feedback de todos (enviar e ver o seu é para todos) |
+
+- **Onde é aplicado:** na base de dados (RLS, funções `osteo_can()` / `osteo_perm()`), em cada pedido. O ecrã só esconde o que não serve (menus, separadores, botões); se algo escapar, a base de dados recusa e aparece "Sem permissão para esta alteração".
+- Apagar uma ficha de paciente inteira (apaga tudo o que está ligado) é só da administradora.
+- Perfis de partida: *Osteopata colaboradora*, *Receção / secretariado*, *Só consulta* — editáveis em Utilizadores → Perfis.
+- Todas as mudanças de acessos ficam na Auditoria, com quem as fez.
+
+**Ativar:**
+1. Correr `supabase/migracoes/2026-12-16-utilizadores-permissoes.sql` no SQL Editor (antes de integrar o PR). Nada muda para a administradora.
+2. Publicar a Edge Function `osteo-users` (Edge Functions → Deploy new function → colar `supabase/functions/osteo-users/index.ts`). Não precisa de secrets. Sem ela, as permissões funcionam, mas as contas novas têm de ser criadas em Authentication → Users e depois dadas em Utilizadores.
+3. Voltar a publicar `osteo-publish-voucher` (passa a aceitar quem tem *Vales: escrita*).
+
+**Criar um acesso:** Utilizadores → + Novo utilizador → nome, email, perfil e palavra-passe provisória (gerada). Enviar a palavra-passe por outro canal (ex.: SMS). Para cortar o acesso a alguém, **Desativar** (imediato, guarda o histórico).
+
+## Feedback (homologação)
+
+Em todas as páginas há um botão **💬 Feedback** na barra de topo: tipo (erro, melhoria, dúvida, outro), resumo, detalhes e impacto. Junta automaticamente a página e o separador (sem o `?id=` do paciente), o browser, o tamanho do ecrã e o último erro técnico (com emails, telefones e tokens apagados) — nunca o conteúdo do ecrã. Sem rede, fica guardado no dispositivo e é enviado quando a rede voltar.
+
+A página **Feedback/** mostra a cada pessoa "Os meus pedidos", com o estado e a resposta. Quem tem o módulo *Feedback* (a administradora, ou a equipa técnica com esse acesso) vê todos, filtra por estado/tipo e responde: *Novo → Em análise → Planeado → Resolvido / Não avança*, com **resposta** (vista por quem enviou) e **notas técnicas** (internas).

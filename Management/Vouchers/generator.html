@@ -544,7 +544,7 @@ document.getElementById('btn-download').addEventListener('click', async ()=>{
 // data de hoje por defeito
 document.getElementById('f-date').valueAsDate = new Date();
 (async function initGenerator(){
-  if(MGMT.configured) await MGMT.requireAdmin();
+  if(MGMT.configured) await MGMT.requireModule('vales', 'Gerador de vales (precisa de escrita em Vales)', 'write');
   else document.getElementById('gh-status').textContent = 'Supabase por configurar (Management/shared/config.js): podes transferir o vale, mas não publicar.';
   await loadAppConfig();
   const slug = detectClinicSlugFromUrl();

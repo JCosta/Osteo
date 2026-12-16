@@ -82,7 +82,7 @@
 <script src="shared/brand.js" defer></script>
 </head>
 <body>
-<div class="userbar hidden" id="userbar"><span id="who"></span><a class="ub-link" href="Auditoria/">🛡 Auditoria</a><a class="ub-link" href="Definicoes/">⚙ Definições</a><button id="btn-logout">Sair</button></div>
+<div class="userbar hidden" id="userbar"><span id="who"></span><a class="ub-link" href="Utilizadores/" data-mod="admin">👥 Utilizadores</a><a class="ub-link" href="Auditoria/" data-mod="auditoria">🛡 Auditoria</a><a class="ub-link" href="Definicoes/" data-mod="definicoes">⚙ Definições</a><button id="btn-logout">Sair</button></div>
 <header>
   <img class="logo" src="shared/logo.png" alt="Joana Teixeira Osteopata" width="132" height="132">
   <h1>Gestão</h1>
@@ -105,7 +105,7 @@
   <section class="tasks hidden" id="tasks" aria-label="Lembretes"></section>
 
   <div class="grid hidden" id="modules">
-    <section class="module primary">
+    <section class="module primary" data-mods="pacientes,pac_anamnese,pac_diario,pac_avaliacao,pac_fotos,pac_consent,assimetrias">
       <div class="icon" style="background:#E3EBDF">🩺</div>
       <div class="pm-body">
         <h2>Pacientes</h2>
@@ -117,7 +117,7 @@
       </div>
       <div class="actions">
         <a class="btn" href="Pacientes/">Abrir pacientes</a>
-        <a class="btn alt" href="Pacientes/?novo=1">+ Novo paciente</a>
+        <a class="btn alt" href="Pacientes/?novo=1" data-need="pacientes">+ Novo paciente</a>
       </div>
     </section>
 
@@ -133,7 +133,7 @@
       </div>
     </section>
 
-    <section class="module">
+    <section class="module" data-mods="vales">
       <div class="icon" style="background:#FAEBD3">🎁</div>
       <h2>Vouchers</h2>
       <p>Vales de oferta: emitir, acompanhar o estado e configurar clínicas, serviços e terapeutas.</p>
@@ -143,11 +143,11 @@
       </ul>
       <div class="actions">
         <a class="btn" href="Vouchers/">Abrir gestão de vales</a>
-        <a class="btn alt" href="Vouchers/generator.html">+ Criar vale</a>
+        <a class="btn alt" href="Vouchers/generator.html" data-need="vales">+ Criar vale</a>
       </div>
     </section>
 
-    <section class="module">
+    <section class="module" data-mods="assimetrias">
       <div class="icon" style="background:#E3EBDF">📈</div>
       <h2>Assimetrias Cranianas</h2>
       <p>Evolução craniana dos bebés: medições, gráficos e relatórios para os pais.</p>
@@ -177,10 +177,18 @@
     $('login').classList.add('hidden');
     $('modules').classList.remove('hidden');
     if (email){
-      $('who').textContent = email; $('userbar').classList.remove('hidden');
-      $('tasks').classList.remove('hidden');
-      MGMT_TASKS.mount($('tasks'));
-      checkUsage();
+      const acc = MGMT.access || {};
+      $('who').textContent = acc.name || email; $('userbar').classList.remove('hidden');
+      // cada pessoa só vê os módulos a que tem acesso
+      document.querySelectorAll('#modules [data-mods]').forEach(el => el.classList.toggle('hidden', !MGMT.canAny(el.dataset.mods.split(','))));
+      document.querySelectorAll('#modules [data-need]').forEach(el => el.classList.toggle('hidden', !MGMT.can(el.dataset.need, 'write')));
+      document.querySelectorAll('#userbar [data-mod]').forEach(el => el.classList.toggle('hidden', el.dataset.mod === 'admin' ? !acc.admin : !MGMT.can(el.dataset.mod)));
+      if (MGMT.can('lembretes')) {
+        $('tasks').classList.remove('hidden');
+        $('tasks').classList.toggle('mgmt-ro', !MGMT.can('lembretes', 'write'));
+        MGMT_TASKS.mount($('tasks'));
+      }
+      if (acc.admin) checkUsage();
     }
   }
 

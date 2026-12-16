@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Utilizadores e permissões · Gestão</title>
+<link rel="icon" type="image/png" href="../shared/favicon.png">
+<link rel="apple-touch-icon" href="../shared/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../shared/config.js"></script>
+<script src="../shared/auth.js"></script>
+<link rel="stylesheet" href="../shared/admin.css">
+<style>
+  .users{ width:100%; border-collapse:collapse; font-size:.84rem; }
+  .users th{ text-align:left; font-size:.7rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); font-weight:600; padding:.5rem .55rem; border-bottom:1px solid var(--line); }
+  .users td{ padding:.6rem .55rem; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .users td.acts{ text-align:right; white-space:nowrap; }
+  .users .nm b{ display:block; } .users .nm small{ color:var(--muted); }
+  @media(max-width:760px){
+    .users thead{ display:none; } .users tr{ display:block; border-bottom:1px solid var(--line); padding:.5rem 0; }
+    .users td{ display:block; border:none; padding:.2rem 0; } .users td.acts{ text-align:left; padding-top:.4rem; white-space:normal; }
+    .users td[data-l]::before{ content:attr(data-l) ': '; color:var(--muted); font-size:.75rem; }
+  }
+  .mx-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:12px; }
+  .mx{ border-collapse:separate; border-spacing:0; font-size:.8rem; min-width:100%; }
+  .mx th, .mx td{ padding:.45rem .55rem; border-bottom:1px solid var(--line); background:#fff; }
+  .mx thead th{ position:sticky; top:0; z-index:2; font-size:.74rem; font-weight:600; text-align:center; background:#F7F9F8; min-width:150px; vertical-align:bottom; }
+  .mx thead th small{ display:block; font-weight:500; color:var(--muted); font-size:.68rem; }
+  .mx th.mod, .mx td.mod{ position:sticky; left:0; z-index:1; text-align:left; min-width:230px; max-width:280px; background:#fff; box-shadow:1px 0 0 var(--line); }
+  .mx thead th.mod{ z-index:3; background:#F7F9F8; }
+  .mx td.mod b{ font-weight:600; display:block; } .mx td.mod small{ color:var(--muted); font-size:.7rem; }
+  .mx tr.grp td{ background:#F2F6F3; font-size:.68rem; text-transform:uppercase; letter-spacing:.08em; font-weight:700; color:var(--muted); padding:.35rem .55rem; }
+  .mx tr.grp td.mod{ background:#F2F6F3; }
+  .mx td.c{ text-align:center; }
+  .lv{ border:1px solid #CFD9D4; border-radius:8px; padding:.3rem .4rem; font:inherit; font-size:.78rem; background:#fff; width:100%; max-width:150px; }
+  .lv.none{ color:#8A9892; background:#FAFAFA; } .lv.read{ color:#2F4F6B; background:#EEF3F8; border-color:#D3E0EC; } .lv.write{ color:#1F5A43; background:#E3F1E9; border-color:#C4E1D0; font-weight:600; }
+  .lv.ovr{ box-shadow:0 0 0 2px #E8B04A; }
+  .legend{ display:flex; gap:1rem; flex-wrap:wrap; font-size:.74rem; color:var(--muted); margin-top:.6rem; }
+  .legend i{ display:inline-block; width:.8rem; height:.8rem; border-radius:3px; vertical-align:-1px; margin-right:.3rem; }
+  .tabs{ display:flex; gap:.4rem; margin:0 0 1rem; flex-wrap:wrap; }
+  .tabs button{ border:1px solid var(--line); background:#fff; border-radius:10px; padding:.5rem .95rem; font:inherit; font-size:.84rem; font-weight:500; cursor:pointer; color:var(--sage-dk); }
+  .tabs button.on{ background:var(--sage); color:#fff; border-color:var(--sage); font-weight:600; }
+  .pw-row{ display:flex; gap:.4rem; } .pw-row input{ flex:1; }
+  .note{ font-size:.76rem; color:var(--muted); line-height:1.5; }
+  .role-h{ display:flex; flex-direction:column; gap:.25rem; align-items:center; }
+  .role-h .linkbtn{ background:none; border:none; padding:0; font:inherit; font-size:.68rem; color:var(--sage); text-decoration:underline; cursor:pointer; }
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<script src="../shared/monitor.js"></script>
+<script src="../shared/brand.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Utilizadores e permissões</h1>
+  <p>Quem entra na Gestão e, em cada módulo, se pode ver (leitura) ou também alterar (escrita). As regras são aplicadas pela base de dados.</p>
+</header>
+<main id="root"><div class="msg">A carregar…</div></main>
+
+<script>
+(async function(){
+  'use strict';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const $ = (s, r) => (r || document).querySelector(s);
+  const root = $('#root');
+  if (!MGMT.configured){ root.innerHTML = '<div class="msg">O Supabase ainda não está configurado (Management/shared/config.js).</div>'; return; }
+  await MGMT.requireAdmin();
+  if (!(MGMT.access && MGMT.access.admin)) {
+    root.innerHTML = `<div class="mgmt-deny" style="margin-top:4rem"><b>Sem acesso</b><p>Só a administradora gere utilizadores e permissões.</p><a href="../">← Voltar ao painel</a></div>`;
+    return;
+  }
+  const sb = MGMT.sb, MODS = MGMT.MODULES;
+  const LV = { none: 'Sem acesso', read: 'Leitura', write: 'Escrita' };
+  const S = { roles: [], members: [], info: {}, tab: (location.hash.slice(1) || 'matriz') };
+  const toast = m => { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); };
+  const fmt = d => d ? new Date(d).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'nunca';
+  const fn = async body => {
+    const { data, error } = await sb.functions.invoke('osteo-users', { body });
+    if (error) {
+      let m = error.message;
+      try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* ignora */ }
+      if (/Failed to send|not found|404|FunctionsFetchError|FunctionsRelayError/i.test(m)) m = 'A função "osteo-users" ainda não está publicada no Supabase (ver LEIA-ME → Utilizadores).';
+      throw new Error(m);
+    }
+    return data;
+  };
+  const roleOf = m => S.roles.find(r => r.id === m.role_id);
+  const roleLv = (r, k) => (r && r.perms && r.perms[k]) || 'none';
+  const eff = (m, k) => (m.overrides && m.overrides[k]) || roleLv(roleOf(m), k);
+  const lvSel = (val, attrs, mod, extraCls) => {
+    const opts = mod.readOnly ? ['none', 'read'] : ['none', 'read', 'write'];
+    return `<select class="lv ${val} ${extraCls || ''}" ${attrs} aria-label="${esc(mod.group + ' · ' + mod.label)}">${opts.map(o => `<option value="${o}" ${o === val ? 'selected' : ''}>${o === 'none' ? '— ' : o === 'read' ? '👁 ' : '✎ '}${LV[o]}</option>`).join('')}</select>`;
+  };
+
+  async function load() {
+    const [r, m] = await Promise.all([
+      sb.from('osteo_roles').select('*').order('name'),
+      sb.from('osteo_members').select('*').order('display_name'),
+    ]);
+    if (r.error || m.error) throw (r.error || m.error);
+    S.roles = r.data; S.members = m.data;
+    try { S.info = (await fn({ action: 'list' })).users || {}; } catch (e) { S.info = null; S.fnErr = e.message; }
+  }
+
+  function render() {
+    root.innerHTML = `
+      <div class="tabs" role="tablist">
+        ${[['matriz', 'Matriz de acessos'], ['pessoas', 'Pessoas'], ['perfis', 'Perfis']].map(([k, l]) => `<button role="tab" data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+      </div>
+      <div id="tabc"></div>`;
+    root.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); render(); });
+    ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab] ? ({ matriz: renderMatrix, pessoas: renderPeople, perfis: renderRoles })[S.tab]() : renderMatrix();
+  }
+
+  /* ---------- matriz: módulos × pessoas ---------- */
+  function rowsFor(cols, cell) {
+    let g = '', out = '';
+    for (const mod of MODS) {
+      if (mod.group !== g) { g = mod.group; out += `<tr class="grp"><td class="mod">${esc(g)}</td>${cols.map(() => '<td></td>').join('')}</tr>`; }
+      out += `<tr><td class="mod"><b>${esc(mod.label)}</b>${mod.hint ? `<small>${esc(mod.hint)}</small>` : ''}${mod.readOnly ? '<small>só leitura (ninguém altera a auditoria)</small>' : ''}</td>${cols.map(c => `<td class="c">${cell(c, mod)}</td>`).join('')}</tr>`;
+    }
+    return out;
+  }
+  function renderMatrix() {
+    const ms = S.members;
+    $('#tabc').innerHTML = `<section class="panel">
+      <div class="row-h"><div><h2>Matriz de acessos</h2><p class="sub" style="margin:0">Cada coluna é uma pessoa. O valor vem do perfil; mudar uma célula cria uma <b>exceção</b> só para essa pessoa (contorno amarelo).</p></div>
+        <button class="btn" id="m-new">+ Novo utilizador</button></div>
+      ${ms.length ? `<div class="mx-wrap"><table class="mx"><thead><tr><th class="mod">Módulo</th>${ms.map(m => `<th>${esc(m.display_name || m.email)}<small>${esc((roleOf(m) || {}).name || 'sem perfil')}${m.active ? '' : ' · desativado'}</small></th>`).join('')}</tr></thead>
+        <tbody>${rowsFor(ms, (m, mod) => { const v = eff(m, mod.key), o = m.overrides && mod.key in m.overrides; return lvSel(v, `data-u="${m.user_id}" data-k="${mod.key}" title="${o ? 'Exceção (o perfil diz: ' + LV[roleLv(roleOf(m), mod.key)] + ')' : 'Do perfil'}"`, mod, o ? 'ovr' : ''); })}</tbody></table></div>
+        <div class="legend"><span><i style="background:#E3F1E9"></i>Escrita — ver e alterar</span><span><i style="background:#EEF3F8"></i>Leitura — só ver</span><span><i style="background:#FAFAFA;border:1px solid #ddd"></i>Sem acesso — não aparece</span><span><i style="background:#fff;box-shadow:0 0 0 2px #E8B04A"></i>Exceção à regra do perfil</span></div>`
+        : `<div class="msg">Ainda não há outros utilizadores. Tu (administradora) tens acesso total.<br><br><button class="btn" id="m-new2">+ Criar o primeiro utilizador</button></div>`}
+      <p class="note" style="margin-top:.9rem">A administradora tem sempre acesso total e é a única que vê esta página. “Modelos de texto” e “Contactos profissionais” podem ser usados por todos; o módulo Definições controla quem os altera. Apagar uma ficha de paciente inteira é só da administradora.</p>
+    </section>`;
+    ['#m-new', '#m-new2'].forEach(s => { const b = $(s); if (b) b.onclick = newUser; });
+    $('#tabc').querySelectorAll('select.lv[data-u]').forEach(sel => sel.onchange = async () => {
+      const m = S.members.find(x => x.user_id === sel.dataset.u), k = sel.dataset.k;
+      const ov = Object.assign({}, m.overrides || {});
+      if (sel.value === roleLv(roleOf(m), k)) delete ov[k]; else ov[k] = sel.value;
+      sel.disabled = true;
+      const { error } = await sb.from('osteo_members').update({ overrides: ov }).eq('user_id', m.user_id);
+      if (error) { toast(MGMT.friendly(error)); sel.disabled = false; return; }
+      m.overrides = ov; toast(`${m.display_name || m.email}: ${MODS.find(x => x.key === k).label} → ${LV[sel.value]}`); renderMatrix();
+    });
+  }
+
+  /* ---------- pessoas ---------- */
+  function renderPeople() {
+    $('#tabc').innerHTML = `<section class="panel">
+      <div class="row-h"><h2>Pessoas com acesso</h2><button class="btn" id="m-new">+ Novo utilizador</button></div>
+      ${S.info === null ? `<p class="ro-note">⚠ ${esc(S.fnErr)} Sem ela não é possível criar contas nem mudar palavras-passe daqui; as permissões funcionam na mesma.</p>` : ''}
+      <table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead><tbody>
+        <tr><td class="nm"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small></td><td data-l="Perfil"><span class="tag admin">Administradora</span></td><td data-l="Estado">Ativa</td><td data-l="Última entrada">agora</td><td class="acts"><small class="note">acesso total</small></td></tr>
+        ${S.members.map(m => `<tr data-u="${m.user_id}">
+          <td class="nm"><b>${esc(m.display_name || '—')}</b><small>${esc(m.email)}</small></td>
+          <td data-l="Perfil"><select class="lv role" data-u="${m.user_id}" style="max-width:220px"><option value="">— sem perfil —</option>${S.roles.map(r => `<option value="${r.id}" ${r.id === m.role_id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+            ${Object.keys(m.overrides || {}).length ? `<small class="note"> + ${Object.keys(m.overrides).length} exceç${Object.keys(m.overrides).length === 1 ? 'ão' : 'ões'}</small>` : ''}</td>
+          <td data-l="Estado">${m.active ? '<span class="tag">Ativo</span>' : '<span class="tag off">Desativado</span>'}</td>
+          <td data-l="Última entrada">${S.info && S.info[m.user_id] ? fmt(S.info[m.user_id].last_sign_in_at) : '—'}</td>
+          <td class="acts"><button class="btn ghost sm" data-a="pw">Palavra-passe</button> <button class="btn ghost sm" data-a="act">${m.active ? 'Desativar' : 'Reativar'}</button> <button class="btn danger sm" data-a="del">Apagar</button></td></tr>`).join('')}
+      </tbody></table>
+      <p class="note" style="margin-top:.8rem"><b>Desativar</b> corta o acesso de imediato e guarda o histórico (recomendado quando alguém sai). <b>Apagar</b> remove a conta; os registos que criou ficam, e a auditoria continua a mostrar quem os fez.</p>
+    </section>`;
+    $('#m-new').onclick = newUser;
+    $('#tabc').querySelectorAll('select.role').forEach(sel => sel.onchange = async () => {
+      const { error } = await sb.from('osteo_members').update({ role_id: sel.value || null }).eq('user_id', sel.dataset.u);
+      if (error) return toast(MGMT.friendly(error));
+      S.members.find(x => x.user_id === sel.dataset.u).role_id = sel.value || null; toast('Perfil atualizado'); renderPeople();
+    });
+    $('#tabc').querySelectorAll('tr[data-u] button').forEach(b => b.onclick = async () => {
+      const m = S.members.find(x => x.user_id === b.closest('tr').dataset.u), who = m.display_name || m.email;
+      try {
+        if (b.dataset.a === 'act') {
+          if (m.active && !confirm(`Desativar ${who}? Deixa de conseguir entrar a partir de agora.`)) return;
+          const { error } = await sb.from('osteo_members').update({ active: !m.active }).eq('user_id', m.user_id); if (error) throw error;
+          m.active = !m.active; toast(m.active ? `${who} reativado` : `${who} desativado`); renderPeople();
+        } else if (b.dataset.a === 'pw') {
+          const pw = genPw();
+          const v = prompt(`Nova palavra-passe provisória para ${who} (mín. 10 caracteres). Envia-a por um canal seguro e pede para a mudar.`, pw);
+          if (!v) return;
+          await fn({ action: 'password', user_id: m.user_id, password: v }); toast('Palavra-passe alterada');
+        } else if (b.dataset.a === 'del') {
+          if (!confirm(`Apagar a conta de ${who}? Isto não se desfaz. (Para cortar o acesso guardando o histórico, usa “Desativar”.)`)) return;
+          await fn({ action: 'delete', user_id: m.user_id }); S.members = S.members.filter(x => x !== m); toast('Conta apagada'); renderPeople();
+        }
+      } catch (e) { toast(MGMT.friendly(e)); }
+    });
+  }
+
+  /* ---------- perfis ---------- */
+  function renderRoles() {
+    const used = id => S.members.filter(m => m.role_id === id).length;
+    $('#tabc').innerHTML = `<section class="panel">
+      <div class="row-h"><div><h2>Perfis</h2><p class="sub" style="margin:0">Um perfil é um conjunto de acessos reutilizável. Mudar um perfil muda logo todas as pessoas que o têm (exceto nas suas exceções).</p></div>
+        <button class="btn" id="r-new">+ Novo perfil</button></div>
+      <div class="mx-wrap"><table class="mx"><thead><tr><th class="mod">Módulo</th>${S.roles.map(r => `<th><div class="role-h">${esc(r.name)}<small>${used(r.id)} pessoa${used(r.id) === 1 ? '' : 's'}</small>
+        <span><button class="linkbtn" data-ren="${r.id}">renomear</button> · <button class="linkbtn" data-del="${r.id}">apagar</button></span></div></th>`).join('')}</tr></thead>
+        <tbody>${rowsFor(S.roles, (r, mod) => lvSel(roleLv(r, mod.key), `data-r="${r.id}" data-k="${mod.key}"`, mod))}</tbody></table></div>
+      ${S.roles.some(r => r.description) ? `<ul class="note" style="margin:.8rem 0 0;padding-left:1.1rem">${S.roles.filter(r => r.description).map(r => `<li><b>${esc(r.name)}:</b> ${esc(r.description)}</li>`).join('')}</ul>` : ''}
+    </section>`;
+    $('#r-new').onclick = async () => {
+      const name = (prompt('Nome do novo perfil (ex.: Estagiária):') || '').trim(); if (!name) return;
+      const { data, error } = await sb.from('osteo_roles').insert({ name, perms: {} }).select().single();
+      if (error) return toast(/duplicate|unique/i.test(error.message) ? 'Já existe um perfil com esse nome.' : MGMT.friendly(error));
+      S.roles.push(data); S.roles.sort((a, b) => a.name.localeCompare(b.name)); renderRoles();
+    };
+    $('#tabc').querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
+      const r = S.roles.find(x => x.id === b.dataset.ren), name = (prompt('Novo nome:', r.name) || '').trim(); if (!name || name === r.name) return;
+      const { error } = await sb.from('osteo_roles').update({ name }).eq('id', r.id); if (error) return toast(MGMT.friendly(error));
+      r.name = name; renderRoles();
+    });
+    $('#tabc').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const r = S.roles.find(x => x.id === b.dataset.del), n = used(r.id);
+      if (!confirm(n ? `${n} pessoa(s) têm o perfil “${r.name}” e ficam sem perfil (só com as suas exceções). Apagar?` : `Apagar o perfil “${r.name}”?`)) return;
+      const { error } = await sb.from('osteo_roles').delete().eq('id', r.id); if (error) return toast(MGMT.friendly(error));
+      S.roles = S.roles.filter(x => x !== r); S.members.forEach(m => { if (m.role_id === r.id) m.role_id = null; }); renderRoles();
+    });
+    $('#tabc').querySelectorAll('select.lv[data-r]').forEach(sel => sel.onchange = async () => {
+      const r = S.roles.find(x => x.id === sel.dataset.r), perms = Object.assign({}, r.perms || {});
+      if (sel.value === 'none') delete perms[sel.dataset.k]; else perms[sel.dataset.k] = sel.value;
+      sel.disabled = true;
+      const { error } = await sb.from('osteo_roles').update({ perms }).eq('id', r.id);
+      if (error) { toast(MGMT.friendly(error)); sel.disabled = false; return; }
+      r.perms = perms; toast(`Perfil “${r.name}” atualizado (${used(r.id)} pessoa${used(r.id) === 1 ? '' : 's'})`); renderRoles();
+    });
+  }
+
+  /* ---------- novo utilizador ---------- */
+  function genPw() {
+    const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint32Array(14); crypto.getRandomValues(b);
+    return Array.from(b, x => a[x % a.length]).join('');
+  }
+  function newUser() {
+    const bg = document.createElement('div'); bg.className = 'modal-bg';
+    bg.innerHTML = `<form class="modal" autocomplete="off"><h3>Novo utilizador</h3>
+      <div class="grid2"><label class="f">Nome<input name="display_name" maxlength="80" placeholder="ex.: Rita Sousa"></label>
+      <label class="f">Email *<input name="email" type="email" required></label></div>
+      <label class="f" style="margin-top:.7rem">Perfil<select name="role_id"><option value="">— sem perfil (defines tudo na matriz) —</option>${S.roles.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select></label>
+      <label class="f" style="margin-top:.7rem">Palavra-passe provisória * <small>mín. 10 caracteres — envia-a por um canal seguro (ex.: SMS), nunca no mesmo email</small>
+        <span class="pw-row"><input name="password" required minlength="10" value="${genPw()}"><button type="button" class="btn ghost sm" id="pw-gen">Gerar</button><button type="button" class="btn ghost sm" id="pw-copy">Copiar</button></span></label>
+      <div class="err"></div>
+      <div class="acts"><button type="button" class="btn ghost" id="nu-c">Cancelar</button><button class="btn">Criar acesso</button></div></form>`;
+    document.body.appendChild(bg);
+    const f = bg.querySelector('form'), err = bg.querySelector('.err');
+    bg.querySelector('#nu-c').onclick = () => bg.remove();
+    bg.querySelector('#pw-gen').onclick = () => { f.password.value = genPw(); };
+    bg.querySelector('#pw-copy').onclick = async () => { try { await navigator.clipboard.writeText(f.password.value); toast('Copiada'); } catch (e) { f.password.select(); } };
+    f.email.focus();
+    f.onsubmit = async e => {
+      e.preventDefault(); err.textContent = '';
+      const btn = f.querySelector('.acts .btn:not(.ghost)'); btn.disabled = true;
+      try {
+        const r = await fn({ action: 'create', email: f.email.value.trim(), display_name: f.display_name.value.trim(), role_id: f.role_id.value || null, password: f.password.value });
+        bg.remove(); await load(); toast(r.existed ? 'A conta já existia: acesso dado (a palavra-passe não mudou).' : 'Utilizador criado'); render();
+      } catch (ex) { err.textContent = MGMT.friendly(ex); btn.disabled = false; }
+    };
+  }
+
+  try { await load(); render(); }
+  catch (e) {
+    root.innerHTML = /osteo_roles|osteo_members|relation|schema cache|PGRST205/i.test(String(e.message))
+      ? '<div class="msg err">Falta correr a migração <code>supabase/migracoes/2026-12-16-utilizadores-permissoes.sql</code> no SQL Editor do Supabase.</div>'
+      : `<div class="msg err">Não foi possível carregar: ${esc(MGMT.friendly(e))}</div>`;
+  }
+})();
+</script>
+</body>
+</html>

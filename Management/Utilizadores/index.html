@@ -85,10 +85,11 @@
   const fn = async body => {
     const { data, error } = await sb.functions.invoke('osteo-users', { body });
     if (error) {
-      let m = error.message;
-      try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* ignora */ }
-      if (/Failed to send|not found|404|FunctionsFetchError|FunctionsRelayError/i.test(m)) m = 'A função "osteo-users" ainda não está publicada no Supabase (ver LEIA-ME → Utilizadores).';
-      throw new Error(m);
+      let m = error.message, stage = null, status = error.context && error.context.status;
+      try { const j = await error.context.json(); if (j && j.error) { m = j.error; stage = j.stage || null; } } catch (e) { /* ignora */ }
+      if (status === 404 || /Failed to send|FunctionsFetchError|FunctionsRelayError/i.test(m)) m = 'A função "osteo-users" não respondeu — confirma que está publicada no Supabase com esse nome exato (ver LEIA-ME → Utilizadores).';
+      // erro da função: mostrar tal como vem (não é falta de permissão da tua conta)
+      const ex = new Error(stage ? `Erro no passo “${stage}”: ${m}` : m); ex.fromFunction = true; throw ex;
     }
     return data;
   };
@@ -178,6 +179,7 @@
     $('#tabc').innerHTML = `<section class="panel">
       <div class="row-h"><h2>Pessoas com acesso</h2><button class="btn" id="m-new">+ Novo utilizador</button></div>
       ${S.info === null ? `<p class="ro-note">⚠ ${esc(S.fnErr)} Sem ela não é possível criar contas nem mudar palavras-passe daqui; as permissões funcionam na mesma.</p>` : ''}
+      <p class="note" style="margin:.2rem 0 .8rem"><button type="button" class="btn ghost sm" id="fn-ping">Testar ligação à função de contas</button> <span id="fn-ping-r"></span></p>
       <table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>Pacientes</th><th>Estado</th><th>Última entrada</th><th></th></tr></thead><tbody>
         <tr><td class="nm"><b>Tu</b><small>${esc((MGMT.access && MGMT.access.name) || '')}</small></td><td data-l="Perfil"><span class="tag admin">Administradora</span></td><td data-l="Pacientes">todos</td><td data-l="Estado">Ativa</td><td data-l="Última entrada">agora</td><td class="acts"><small class="note">acesso total</small></td></tr>
         ${S.members.map(m => `<tr data-u="${m.user_id}">
@@ -193,6 +195,11 @@
     </section>`;
     $('#m-new').onclick = newUser;
     wireScope();
+    $('#fn-ping').onclick = async () => {
+      const r = $('#fn-ping-r'); r.textContent = 'A testar…';
+      try { const x = await fn({ action: 'ping' }); r.textContent = `✓ A função funciona (chave ${x.key}; ${x.members} utilizador${x.members === 1 ? '' : 'es'}).`; }
+      catch (e) { r.textContent = '✕ ' + e.message; }
+    };
     $('#tabc').querySelectorAll('select.role').forEach(sel => sel.onchange = async () => {
       const { error } = await sb.from('osteo_members').update({ role_id: sel.value || null }).eq('user_id', sel.dataset.u);
       if (error) return toast(MGMT.friendly(error));
@@ -214,7 +221,7 @@
           if (!confirm(`Apagar a conta de ${who}? Isto não se desfaz. (Para cortar o acesso guardando o histórico, usa “Desativar”.)`)) return;
           await fn({ action: 'delete', user_id: m.user_id }); S.members = S.members.filter(x => x !== m); toast('Conta apagada'); renderPeople();
         }
-      } catch (e) { toast(MGMT.friendly(e)); }
+      } catch (e) { toast(e.fromFunction ? e.message : MGMT.friendly(e)); }
     });
   }
 
@@ -318,7 +325,7 @@
       try {
         const r = await fn({ action: 'create', email: f.email.value.trim(), display_name: f.display_name.value.trim(), role_id: f.role_id.value || null, password: f.password.value });
         bg.remove(); await load(); toast(r.existed ? 'A conta já existia: acesso dado (a palavra-passe não mudou).' : 'Utilizador criado'); render();
-      } catch (ex) { err.textContent = MGMT.friendly(ex); btn.disabled = false; }
+      } catch (ex) { err.textContent = ex.fromFunction ? ex.message : MGMT.friendly(ex); btn.disabled = false; }
     };
   }
 

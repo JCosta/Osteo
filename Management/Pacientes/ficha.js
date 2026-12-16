@@ -655,7 +655,25 @@ function sessionModal(s) {
     if (!s.reason && S.p.main_complaint) s.reason = S.p.main_complaint;
     if (!s.referred_by && S.p.referred_by) s.referred_by = S.p.referred_by;
   }
-  const reasonFields = PX.SESSION_REASON.filter(f => PX.inProfile(f, profile(), false) || s[f.k]);
+  // "Motivo e subjetivo" é uma só caixa de texto livre. O que a sessão já tinha noutros
+  // campos (subjetivo, desde quando, encaminhado por, expectativas) junta-se ao texto
+  // ao editar, para nada se perder; ao guardar fica tudo em "reason".
+  const merged = [s.reason, s.subjective,
+    s.onset ? 'Desde: ' + s.onset : '', s.referred_by ? 'Encaminhado por: ' + s.referred_by : '', s.expectations ? 'Expectativas: ' + s.expectations : '']
+    .filter(Boolean).join('\n\n');
+  const showMotor = PX.inProfile(PX.SESSION_REASON.find(f => f.k === 'motor_obs'), profile(), false) || s.motor_obs;
+  // sessão anterior (a mais recente antes desta)
+  const prev = S.sessions.filter(x => x.id !== s.id && (x.session_date || '') <= (s.session_date || todayISO()))
+    .sort((a, b) => (b.session_date || '').localeCompare(a.session_date || '') || (b.created_at || '').localeCompare(a.created_at || ''))[0];
+  const prevHtml = prev ? (() => {
+    const days = daysBetween(prev.session_date, s.session_date || todayISO());
+    const items = [['Motivo e subjetivo', [prev.reason, prev.subjective].filter(Boolean).join('\n')], ['Objetivo', prev.objective], ['Desenvolvimento motor', prev.motor_obs],
+      ['Tratamento', prev.treatment], ['Resposta', prev.response], ['Plano e indicações para casa', prev.plan]].filter(([, v]) => v);
+    return `${secOpen('s:anterior', `Sessão anterior · ${fmtDate(prev.session_date)} (${days === 0 ? 'hoje' : days === 1 ? 'há 1 dia' : 'há ' + days + ' dias'})`, true)}
+      <div class="prev-s"><div class="prev-meta">${esc(PX.SESSION_TYPES[prev.session_type] || 'Sessão')}${prev.clinic_name ? ' · ' + esc(prev.clinic_name) : ''}${S.p.next_review_date ? ' · revisão marcada para ' + fmtDate(S.p.next_review_date) : ''}</div>
+      ${items.length ? items.map(([l, v]) => `<div class="prev-i"><span>${esc(l)}</span><p>${esc(v)}</p></div>`).join('') : '<p class="usage-note" style="margin:0">Sem notas nessa sessão.</p>'}
+      </div></div></details>`;
+  })() : '';
   // cada bloco recolhe-se (estado lembrado neste dispositivo; por omissão só o primeiro aberto)
   const SOAP_T = { subjective: 'Subjetivo', objective: 'Objetivo', treatment: 'Tratamento', response: 'Resposta ao tratamento', plan: 'Plano e indicações para casa' };
   const card = (key, title, inner, open) => `${secOpen('s:' + key, title, open)}<div class="form-grid">${inner}</div></div></details>`;
@@ -663,12 +681,14 @@ function sessionModal(s) {
     <p class="hint">${esc(S.p.name)} — notas clínicas internas (não aparecem nos relatórios dos pais).</p>
     <div class="sec-tools" style="justify-content:flex-end;margin:-.3rem 0 .6rem"><button type="button" class="linkbtn" id="sf-open">Expandir tudo</button><button type="button" class="linkbtn" id="sf-close">Recolher tudo</button></div>
     <form id="sf" class="sess-secs">
+      ${prevHtml}
       ${card('base', 'Data, tipo e clínica', `
         <label class="f">Data<input type="date" name="session_date" value="${esc(s.session_date)}" required></label>
         <label class="f">Tipo<select name="session_type">${Object.entries(PX.SESSION_TYPES).map(([k, l]) => `<option value="${k}" ${k === s.session_type ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f full">Clínica<select name="clinic_id">${clinicOptions(s.clinic_id)}</select></label>`, true)}
-      ${card('motivo', 'Motivo e encaminhamento', reasonFields.map(f => field(f, s[f.k])).join(''), true)}
-      ${SOAP.map(([k, l]) => card(k, SOAP_T[k] || l, `<label class="f full"><small>${esc(l)}</small><textarea name="${k}" rows="${k === 'subjective' || k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`, true)).join('')}
+      ${card('motivo', 'Motivo e subjetivo', `<label class="f full"><small>Porque vem, o que os pais / o paciente referem e como evoluiu desde a última sessão</small><textarea name="reason" rows="5" placeholder="ex.: Mantém preferência rotacional para a direita; os pais notam menos choro e melhor sono desde a última sessão.">${esc(merged)}</textarea></label>`, true)}
+      ${SOAP.filter(([k]) => k !== 'subjective').map(([k, l]) => card(k, SOAP_T[k] || l, `<label class="f full"><small>${esc(l)}</small><textarea name="${k}" rows="${k === 'treatment' ? 3 : 2}">${esc(s[k] || '')}</textarea></label>`
+        + (k === 'objective' && showMotor ? `<label class="f full"><small>Desenvolvimento motor — o que observo</small><textarea name="motor_obs" rows="2" placeholder="Controlo da cabeça, rolar, sentar, gatinhar, simetria dos movimentos…">${esc(s.motor_obs || '')}</textarea></label>` : ''), true)).join('')}
       ${isNew ? card('revisao', 'Próxima revisão', `<label class="f full">Quando<select name="review"><option value="">Não marcar agora</option>${[1, 2, 3, 4, 6, 8, 12].map(w => `<option value="${w}">Daqui a ${w} semana${w > 1 ? 's' : ''}</option>`).join('')}</select><small>Cria um lembrete automático no painel.</small></label>`, true) : ''}
     </form>
     <div class="modal-error" id="sf-err"></div>
@@ -684,14 +704,18 @@ function sessionModal(s) {
     const f = bg.querySelector('#sf'), d = readForm(f), weeks = d.review; delete d.review;
     if (!d.session_date) { f.session_date.closest('details').open = true; f.session_date.focus(); bg.querySelector('#sf-err').textContent = 'Indica a data.'; return; }
     d.clinic_name = clinicName(d.clinic_id); d.patient_id = pid; if (!isNew) d.id = s.id;
+    // tudo o que era motivo/subjetivo fica no texto único
+    Object.assign(d, { subjective: null, onset: null, expectations: null, referred_by: null });
+    if (!showMotor) delete d.motor_obs;
     try {
       bg.querySelector('#sf-ok').disabled = true;
       await PD.save('osteo_sessions', d);
       // o motivo da sessão mais recente aparece na lista de pacientes; o primeiro encaminhamento fica na ficha
       const latest = S.sessions.every(x => x.id === d.id || x.session_date <= d.session_date);
       const upd = {};
-      if (d.reason && latest && d.reason !== S.p.main_complaint) upd.main_complaint = d.reason;
-      if (d.referred_by && !S.p.referred_by) upd.referred_by = d.referred_by;
+      const mc = d.reason ? d.reason.split(/\n\s*\n/)[0].trim().slice(0, 300) : '';   // 1.º parágrafo = queixa principal
+      if (mc && latest && mc !== S.p.main_complaint) upd.main_complaint = mc;
+      if (s.referred_by && !S.p.referred_by) upd.referred_by = s.referred_by;   // encaminhamento vindo da anamnese antiga
       if (Object.keys(upd).length) await PD.savePatient(Object.assign({ id: pid }, upd));
       if (isNew && legacy.length) {   // já está na sessão: sai da anamnese
         const rest = Object.assign({}, S.anam); legacy.forEach(k => delete rest[k]);

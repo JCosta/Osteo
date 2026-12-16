@@ -202,3 +202,12 @@ fieldset.full{ grid-column:1/-1; }
 .sess-secs details.anam-sec{ margin-bottom:.5rem; }
 .sess-secs .sec-body{ padding:.8rem .9rem .9rem; }
 .sess-secs label.f small{ display:block; font-weight:400; color:var(--muted, #5E6E67); margin-bottom:.15rem; }
+/* nova sessão: resumo da sessão anterior */
+.sess-secs details[data-sec="s:anterior"]{ background:#F4F8FB; border-color:#D3E0EC; }
+.sess-secs details[data-sec="s:anterior"] > summary .sec-t{ color:#2F4F6B; }
+.sess-secs details[data-sec="s:anterior"] .sec-n{ display:none; }
+.prev-s{ padding:.75rem .95rem .9rem; font-size:.84rem; }
+.prev-meta{ font-size:.74rem; color:var(--muted, #5E6E67); margin-bottom:.5rem; }
+.prev-i{ margin-bottom:.45rem; } .prev-i:last-child{ margin-bottom:0; }
+.prev-i span{ display:block; font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:#5B7A93; }
+.prev-i p{ margin:.1rem 0 0; white-space:pre-wrap; line-height:1.45; }

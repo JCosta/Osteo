@@ -153,7 +153,7 @@
 
   /* ---------- Motivo e encaminhamento — registado em CADA sessão ---------- */
   const SESSION_REASON = [
-    { k: 'reason', label: 'Motivo da consulta', type: 'textarea', full: true },
+    { k: 'reason', label: 'Motivo e subjetivo', type: 'textarea', full: true },
     { k: 'onset', label: 'Desde quando?', type: 'text' },
     { k: 'referred_by', label: 'Encaminhado por', type: 'text', ph: 'ex.: pediatra, fisioterapeuta, amigos' },
     { k: 'motor_obs', label: 'Desenvolvimento motor — o que observo', type: 'textarea', full: true, profiles: ['bebe', 'crianca'],

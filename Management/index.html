@@ -15,6 +15,7 @@
 <script src="shared/auth.js"></script>
 <script src="shared/offline.js"></script>
 <script src="shared/tasks.js"></script>
+<script src="shared/agenda.js"></script>
 <link rel="stylesheet" href="shared/tasks.css">
 <style>
   :root{
@@ -76,6 +77,11 @@
   .notice{ max-width:520px; margin:0 auto 1.5rem; background:#FFF3E3; border:1px dashed var(--apricot); color:#8a5428; border-radius:12px; padding:.7rem 1rem; font-size:.8rem; text-align:center; }
   .hidden{ display:none !important; }
   footer{ text-align:center; font-size:.72rem; opacity:.55; padding:1.5rem; }
+  .ag-today{ font-size:.86rem; margin:.2rem 0 .8rem; }
+  .ag-today .ag-d{ margin-bottom:.55rem; } .ag-today .ag-d > span{ color:#7A8781; font-size:.78rem; }
+  .ag-today ul{ list-style:none; padding:0; margin:.25rem 0 0; } .ag-today li{ padding:.18rem 0; border-bottom:1px dashed #E3E8E5; }
+  .ag-today li.past{ opacity:.5; } .ag-today .h{ font-variant-numeric:tabular-nums; font-weight:600; display:inline-block; min-width:2.9rem; }
+  .ag-today small{ color:#7A8781; } .ag-today a{ color:inherit; }
 </style>
 <link rel="stylesheet" href="shared/theme.css">
 <script src="shared/monitor.js"></script>
@@ -121,15 +127,13 @@
       </div>
     </section>
 
-    <section class="module wide">
+    <section class="module wide" data-mods="agenda">
       <div class="icon" style="background:#DFE7F1">📅</div>
-      <h2>Agendamentos</h2>
-      <p>Marcações e agenda de consultas no buk.pt.</p>
-      <ul>
-        <li>Abre numa nova janela</li>
-      </ul>
+      <h2>Agenda</h2>
+      <div id="ag-today" class="ag-today"><p>Marcações da BUK: próximos dias, semana e dia.</p></div>
       <div class="actions">
-        <a class="btn" href="https://buk.pt/joanateixeiraosteopata" target="_blank" rel="noopener">Abrir agenda ↗</a>
+        <a class="btn" href="Agenda/">Abrir agenda</a>
+        <a class="btn alt" href="https://buk.pt/joana-teixeira-osteopata/dashboard/calendar/week" target="_blank" rel="noopener">BUK ↗</a>
       </div>
     </section>
 
@@ -189,6 +193,23 @@
         MGMT_TASKS.mount($('tasks'));
       }
       if (acc.admin) checkUsage();
+      if (MGMT.can('agenda') && window.MGMT_AGENDA) agendaToday();
+    }
+  }
+
+  /* Cartão Agenda: consultas de hoje e do próximo dia útil (com sábado). */
+  async function agendaToday(){
+    const A = window.MGMT_AGENDA, box = $('ag-today');
+    const e2 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const t = A.today(), nxt = A.nextWorkdays(A.addDays(t, 1), 1, true)[0];
+    try {
+      let pats = [];
+      if (MGMT.canAny(['pacientes', 'pac_diario'])) { try { pats = (await MGMT.sb.from('plg_patients').select('id,name,phone,guardian_contact,guardian_name,birth_date,archived')).data || []; } catch (e) { /* sem fichas */ } }
+      const d = await A.fetch(t, nxt), evs = A.classify(d.events, pats).filter(e => e.kind === 'booking'), now = A.nowISO();
+      const day = (iso, lbl) => { const l = evs.filter(e => e.date === iso); return `<div class="ag-d"><b>${lbl}</b> <span>${l.length ? l.length + (l.length === 1 ? ' consulta' : ' consultas') : 'sem consultas'}</span>${l.length ? '<ul>' + l.map(e => `<li class="${e.end < now ? 'past' : ''}"><span class="h">${e2(e.start.slice(11))}</span> ${e.patient ? `<a href="Pacientes/ficha.html?id=${encodeURIComponent(e.patient.id)}">${e2(e.name || e.patient.name)}</a>` : e2(e.name || e.title)} <small>${e2(e.service)}</small></li>`).join('') + '</ul>' : ''}</div>`; };
+      box.innerHTML = day(t, 'Hoje') + day(nxt, A.fmtDay(nxt).replace(/^Amanhã · /, 'Amanhã, '));
+    } catch (e) {
+      box.innerHTML = `<p>${e.setup ? 'A agenda ainda não está ligada ao calendário (ver LEIA-ME → Agenda).' : 'Não foi possível ler a agenda agora.'}</p>`;
     }
   }
 

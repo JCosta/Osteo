@@ -45,6 +45,7 @@
     { key: 'assimetrias',   group: 'Assimetrias Cranianas', label: 'Medições e relatórios' },
     { key: 'vales',         group: 'Vales',       label: 'Gestão, gerador e configuração' },
     { key: 'definicoes',    group: 'Definições',  label: 'Perfil, contactos e modelos de texto', hint: 'todos podem usar os modelos e contactos; isto é para os alterar' },
+    { key: 'agenda',        group: 'Agenda',      label: 'Marcações (BUK)', readOnly: true, hint: 'ver a agenda da clínica; as marcações gerem-se na BUK' },
     { key: 'auditoria',     group: 'Auditoria',   label: 'Registo de alterações', readOnly: true },
     { key: 'partilha',      group: 'Pacientes',   label: 'Partilhar fichas de pacientes', yesNo: true, hint: 'dar acesso a uma ficha sua a outra pessoa (só ver ou editar); sem isto, pode pedir à administradora' },
     { key: 'feedback',      group: 'Feedback',    label: 'Ver e tratar o feedback de todos', hint: 'todos podem enviar feedback e ver o seu; isto é para a equipa técnica' },
@@ -57,7 +58,7 @@
   function perm(mod) {
     if (!configured) return 'write';            // modo demonstração
     if (!ACCESS) return 'none';
-    if (ACCESS.admin) return mod === 'auditoria' ? 'read' : 'write';
+    if (ACCESS.admin) return mod === 'auditoria' || mod === 'agenda' ? 'read' : 'write';
     return (ACCESS.perms && ACCESS.perms[mod]) || 'none';
   }
   const can = (mod, need) => RANK[perm(mod)] >= RANK[need || 'read'];

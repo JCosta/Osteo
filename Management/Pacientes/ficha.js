@@ -42,6 +42,8 @@ window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault()
   const ALIAS = { anamnese: 'dados' };   // links antigos (#anamnese)
   const h = ALIAS[location.hash.slice(1)] || location.hash.slice(1);
   if (TABS.some(t => t[0] === h)) S.tab = h;
+  const novaQ = new URLSearchParams(location.search).get('nova');   // vindo da Agenda: abrir "Nova sessão" com a data da consulta
+  if (novaQ && /^\d{4}-\d{2}-\d{2}$/.test(novaQ) && MGMT.can('pac_diario', 'write')) { S.tab = 'diario'; history.replaceState(null, '', location.pathname + '?id=' + encodeURIComponent(pid) + '#diario'); setTimeout(() => sessionModal(null, { date: novaQ }), 0); }
   if (h !== location.hash.slice(1)) history.replaceState(null, '', '#' + h);
   render();
   window.addEventListener('hashchange', () => {
@@ -650,9 +652,10 @@ function copyText(t) {
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-copyp]'); if (b) copyText(PD.parentLink(b.dataset.copyp)); });
 
-function sessionModal(s) {
+function sessionModal(s, opt) {
   const isNew = !s;
   s = s || { session_date: todayISO(), session_type: S.sessions.length || S.meas.length ? 'seguimento' : 'primeira', clinic_id: S.p.usual_clinic_id || (S.sessions[0] && S.sessions[0].clinic_id) || '' };
+  if (isNew && opt && opt.date) s.session_date = opt.date;
   // primeira sessão: propõe o que já estava escrito (anamnese antiga ou ficha do paciente)
   const legacy = Object.keys(PX.LEGACY_REASON).filter(k => S.anam && S.anam[k]);
   if (isNew && !S.sessions.length) {

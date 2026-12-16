@@ -22,6 +22,7 @@
     audit: '<path d="M12 3l7 3v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
     users: '<circle cx="10" cy="8" r="3.5"/><path d="M3 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/><path d="M16 11.5l1.6 1.6 3.2-3.2"/>',
     feedback: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/>',
+    passa: '<path d="M3 7.5h11a3 3 0 013 3v0a3 3 0 01-3 3H8l-3 3v-3.2"/><path d="M17 9.5h1.5a2.5 2.5 0 012.5 2.5v0a2.5 2.5 0 01-2.5 2.5H18v2.5l-2.5-2.5"/>',
     ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
     chev: '<path d="M15 6l-6 6 6 6"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -33,6 +34,7 @@
     ['', 'Painel', '', 'painel', p => /\/Management\/(index\.html)?$/.test(p), null],
     ['Clínica', 'Pacientes', 'Pacientes/', 'pacientes', p => p.includes('/Pacientes/'), PAC],
     ['Clínica', 'Assimetrias Cranianas', 'Assimetrias/', 'assim', p => p.includes('/Assimetrias/'), ['assimetrias']],
+    ['Clínica', 'Passa-palavra', 'PassaPalavra/', 'passa', p => p.includes('/PassaPalavra/'), null],
     ['Clínica', 'Agendamentos', 'https://buk.pt/joanateixeiraosteopata', 'agenda', () => false, null, true],
     ['Negócio', 'Vales', 'Vouchers/', 'vales', p => p.includes('/Vouchers/'), ['vales']],
     ['Administração', 'Definições', 'Definicoes/', 'defin', p => p.includes('/Definicoes/'), ['definicoes']],
@@ -120,6 +122,23 @@
     const login = document.getElementById('login');
     if (login) new MutationObserver(applyAccess).observe(login, { attributes: true, attributeFilter: ['class'] });
 
+    // notas de passa-palavra por ler: número no menu
+    const ppLink = [...nav.querySelectorAll('.sn-a')].find(a => LINKS[a.dataset.i][2] === 'PassaPalavra/');
+    let ppBusy = false;
+    const ppCount = async () => {
+      const m = M(); if (!ppLink || ppBusy || !m || !m.configured || !m.access || !m.access.uid || !navigator.onLine) return;
+      ppBusy = true;
+      try {
+        const r = await m.sb.from('osteo_referrals').select('id', { count: 'exact', head: true }).eq('to_user', m.access.uid).is('read_at', null);
+        const n = r.error ? 0 : (r.count || 0);
+        let b = ppLink.querySelector('.sn-badge');
+        if (n && !b) { b = document.createElement('span'); b.className = 'sn-badge'; ppLink.appendChild(b); }
+        if (b) { b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n); }
+        ppLink.title = n ? `Passa-palavra — ${n} por ler` : 'Passa-palavra';
+      } catch (e) { /* sem contagem */ } finally { ppBusy = false; }
+    };
+    window.addEventListener('mgmt:access', ppCount); window.addEventListener('mgmt:pp', ppCount); window.addEventListener('online', ppCount);
+    setTimeout(ppCount, 600); setInterval(ppCount, 120000);
     bar.querySelector('.bb-fb').onclick = () => window.MGMT_FEEDBACK && window.MGMT_FEEDBACK.open();
     const fb = document.createElement('script'); fb.src = hub + 'shared/feedback.js'; document.head.appendChild(fb);
 

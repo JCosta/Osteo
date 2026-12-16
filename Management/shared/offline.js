@@ -56,6 +56,15 @@
   const ready = () => readyP || (readyP = (async () => {
     try {
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      // a cópia local é de UMA pessoa: se outra entrar neste browser, apaga-se o que era da anterior
+      // (cada pessoa só pode ver os seus pacientes — ver migração passa-palavra)
+      let uid = null, prev = null;
+      try { uid = (JSON.parse(localStorage.getItem('mgmt-auth') || 'null') || {}).user; uid = uid && uid.id; prev = localStorage.getItem('osteo-offline-uid'); } catch (e) { /* ignora */ }
+      if (uid && prev && prev !== uid) {
+        await tx('rows', 'readwrite', s => s.clear());
+        await tx('blobs', 'readwrite', s => s.clear());
+      }
+      if (uid) try { localStorage.setItem('osteo-offline-uid', uid); } catch (e) { /* ignora */ }
       await tx('rows', 'readonly', async s => {
         const [keys, vals] = await Promise.all([reqP(s.getAllKeys()), reqP(s.getAll())]);
         keys.forEach((k, i) => { const [t, id] = String(k).split('\u0001'); tbl(t).set(id, vals[i]); });

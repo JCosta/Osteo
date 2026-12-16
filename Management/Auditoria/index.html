@@ -108,6 +108,7 @@
     definicoes:  { label: 'Configuração, contactos e modelos', tables: ['osteo_config','osteo_contacts','osteo_admins','osteo_templates'] },
     acessos:     { label: 'Utilizadores e permissões', tables: ['osteo_members','osteo_roles'] },
     feedback:    { label: 'Feedback', tables: ['osteo_feedback'] },
+    passa:       { label: 'Passa-palavra', tables: ['osteo_referrals'] },
   };
   const ENTITY = {
     plg_patients: 'o paciente', plg_measurements: 'a medição', plg_shares: 'a partilha do relatório',
@@ -115,9 +116,10 @@
     osteo_anamnesis: 'a anamnese', osteo_sessions: 'a sessão', osteo_assessments: 'a avaliação', osteo_photos: 'uma foto',
     osteo_consents: 'o consentimento', osteo_templates: 'o modelo de texto', osteo_session_shares: 'o resumo para os pais',
     osteo_contacts: 'o contacto', osteo_admins: 'uma administradora', osteo_config: 'a configuração',
-    osteo_members: 'o acesso de um utilizador', osteo_roles: 'o perfil de acesso', osteo_feedback: 'um pedido de feedback',
+    osteo_members: 'o acesso de um utilizador', osteo_roles: 'o perfil de acesso', osteo_feedback: 'um pedido de feedback', osteo_referrals: 'uma nota de passa-palavra',
   };
   const FIELDS = {
+    owner_id: 'Responsável', patient_scope: 'Pacientes visíveis', reason: 'Motivo do encaminhamento', observations: 'Observações', read_at: 'Lida em', recipient_patient_id: 'Ficha de quem recebeu',
     overrides: 'Exceções de acesso', perms: 'Permissões', role_id: 'Perfil', active: 'Ativo', display_name: 'Nome', reply: 'Resposta', tech_notes: 'Notas técnicas',
     name: 'Nome', birth_date: 'Data de nascimento', guardian_name: 'Encarregado de educação', guardian_contact: 'Contacto',
     diagnosis: 'Diagnóstico', notes: 'Notas', archived: 'Arquivado', measured_on: 'Data da consulta',

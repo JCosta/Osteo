@@ -75,14 +75,30 @@
     return m < 24 ? `${Math.max(0, m)} ${m === 1 ? 'mês' : 'meses'}` : `${Math.floor(m / 12)} anos`;
   }
   /** classifica eventos: marcação vs bloqueio; junta bloqueios que repetem uma marcação (sincronização Google ↔ BUK) */
-  function classify(events, patients) {
+  /** cals: [{id,name,color,kind}] — kind buk (regras da BUK) | consultas (cada evento é consulta) | bloqueios (só ocupado) */
+  function classify(events, patients, cals) {
+    const cm = new Map((cals || []).map(c => [String(c.id), c]));
     const out = (events || []).map(e => {
+      const c = cm.get(String(e.cal)) || null, ck = c ? c.kind : 'buk';
       const i = parseEvent(e);
+      if (ck === 'consultas' && !e.allDay) { i.isBooking = true; if (!i.name) i.name = String(e.title || '').trim(); }
+      if (ck === 'bloqueios') i.isBooking = false;
       const p = i.isBooking ? matchPatient(i, patients) : null;
-      return { ...e, ...i, date: e.start.slice(0, 10), kind: i.isBooking ? 'booking' : 'block', patient: p ? { id: p.id, name: p.name, age: ageOf(p) } : null, dups: [] };
+      return { ...e, ...i, date: e.start.slice(0, 10), kind: i.isBooking ? 'booking' : 'block', patient: p ? { id: p.id, name: p.name, age: ageOf(p) } : null, dups: [],
+        calId: c ? String(c.id) : '', calName: c ? c.name : '', color: c ? c.color : '' };
+    });
+    // um bloqueio com o nome de outra clínica (ex.: "Clipharma 9–12" na BUK) que tenha eventos do calendário dessa clínica lá dentro: mostra-se o detalhe, não o bloco
+    (cals || []).forEach(c => {
+      const ct = tokens(c.name); if (!ct.length) return;
+      out.forEach(b => {
+        if (b.kind !== 'block' || b.allDay || b.calId === String(c.id) || b.hidden) return;
+        const bt = tokens(b.title); if (!ct.every(w => bt.includes(w))) return;
+        if (out.some(x => x.calId === String(c.id) && x.date === b.date && x.start < b.end && x.end > b.start)) b.hidden = true;
+      });
     });
     const bookings = out.filter(e => e.kind === 'booking');
     const keep = out.filter(e => {
+      if (e.hidden) return false;
       if (e.kind !== 'block' || e.allDay) return true;
       const b = bookings.find(x => x.start === e.start && x.end === e.end);
       if (!b) return true;
@@ -113,7 +129,7 @@
   /** próxima marcação (a partir de agora, até 60 dias) de cada ficha: Map id → evento */
   async function nextByPatient(patients) {
     const t = today(), data = await fetchRange(t, addDays(t, 60)), now = nowISO(), map = new Map();
-    classify(data.events, patients).forEach(e => { if (e.kind === 'booking' && e.patient && (e.allDay ? e.date >= t : e.start >= now) && !map.has(e.patient.id)) map.set(e.patient.id, e); });
+    classify(data.events, patients, data.calendars).forEach(e => { if (e.kind === 'booking' && e.patient && (e.allDay ? e.date >= t : e.start >= now) && !map.has(e.patient.id)) map.set(e.patient.id, e); });
     return map;
   }
   const whenLabel = e => `${fmtDay(e.date)}${e.allDay ? '' : ', ' + e.start.slice(11)}`;

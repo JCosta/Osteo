@@ -484,6 +484,11 @@ begin
     'patient_id', f->>'patient_id', 'measured_on', f->>'measured_on', 'name', f->>'name', 'title', f->>'title',
     'audience', f->>'audience', 'session_id', f->>'session_id', 'recipient_name', f->>'recipient_name', 'task_id', f->>'task_id',
     'voucherNumber', f#>>'{data,voucherNumber}', 'to', f#>>'{data,to}'));
+  if tg_table_name = 'osteo_calendars' then
+    -- o link iCal é uma chave de acesso ao calendário: nunca vai para a auditoria (só uma marca de que mudou)
+    if o ? 'ics_url' then o := o || jsonb_build_object('ics_url', '…' || right(md5(o->>'ics_url'), 6)); end if;
+    if n ? 'ics_url' then n := n || jsonb_build_object('ics_url', '…' || right(md5(n->>'ics_url'), 6)); end if;
+  end if;
   if tg_table_name in ('plg_shares', 'osteo_session_shares') then
     -- nunca guardar o código completo do link (é uma chave de acesso)
     rid := left(coalesce(n->>'token', o->>'token'), 8) || '…';
@@ -1787,6 +1792,51 @@ $$;
 -- perfis de partida: a colaboradora clínica e a receção veem a agenda
 update public.osteo_roles set perms = perms || '{"agenda":"read"}'::jsonb
  where name in ('Osteopata colaboradora', 'Receção / secretariado') and not (perms ? 'agenda');
+
+-- ---- Calendários da Agenda (2026-12-22) ----
+create table if not exists public.osteo_calendars (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null check (length(btrim(name)) between 1 and 60),
+  color      text not null default '#3F6B5A' check (color ~ '^#[0-9A-Fa-f]{6}$'),
+  ics_url    text not null check (ics_url ~* '^(https|webcal)://' and length(ics_url) <= 2000),
+  kind       text not null default 'buk' check (kind in ('buk', 'consultas', 'bloqueios')),
+  active     boolean not null default true,
+  sort       int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+comment on column public.osteo_calendars.kind is 'buk = marcações da BUK (consultas reconhecidas pelo serviço, o resto são bloqueios); consultas = cada evento é uma consulta; bloqueios = só ocupado';
+
+alter table public.osteo_calendars enable row level security;
+drop policy if exists osteo_calendars_admin on public.osteo_calendars;
+create policy osteo_calendars_admin on public.osteo_calendars for all to authenticated
+  using (public.osteo_is_admin()) with check (public.osteo_is_admin());
+grant select, insert, update, delete on public.osteo_calendars to authenticated;
+grant select, insert, update, delete on public.osteo_calendars to service_role;
+
+drop trigger if exists osteo_calendars_touch on public.osteo_calendars;
+create or replace function public.osteo_calendars_touch() returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end; $$;
+create trigger osteo_calendars_touch before update on public.osteo_calendars
+  for each row execute function public.osteo_calendars_touch();
+
+drop trigger if exists osteo_audit_trg on public.osteo_calendars;
+create trigger osteo_audit_trg after insert or update or delete on public.osteo_calendars
+  for each row execute function public.osteo_audit_trigger();
+
+-- o que a Agenda pode mostrar a quem a vê (sem links)
+create or replace function public.osteo_calendar_list()
+returns table (id uuid, name text, color text, kind text, sort int)
+language sql stable security definer
+set search_path = public
+as $$
+  select c.id, c.name, c.color, c.kind, c.sort from public.osteo_calendars c
+   where c.active and public.osteo_can('agenda', 'read')
+   order by c.sort, c.name;
+$$;
+revoke all on function public.osteo_calendar_list() from public, anon;
+grant execute on function public.osteo_calendar_list() to authenticated, service_role;
+
 
 -- =====================================================================
 --  DEPOIS de correr este script:

@@ -46,6 +46,11 @@
   .ev.block{ background:repeating-linear-gradient(135deg, #FAFBFA 0 8px, #F4F6F5 8px 16px); color:var(--muted); }
   .ev.block .t{ color:var(--muted); font-weight:500; }
   .ev.past{ opacity:.55; }
+  .cal{ display:inline-block; font-size:.66rem; font-weight:600; border-radius:999px; padding:.05rem .5rem; margin-left:.35rem; color:var(--c); background:color-mix(in srgb, var(--c) 14%, #fff); border:1px solid color-mix(in srgb, var(--c) 35%, #fff); vertical-align:1px; }
+  .calf{ display:flex; gap:.4rem; flex-wrap:wrap; margin:-.2rem 0 .9rem; }
+  .calf button{ display:inline-flex; align-items:center; gap:.4rem; border:1px solid var(--line); background:#fff; border-radius:999px; padding:.32rem .75rem; font:inherit; font-size:.8rem; cursor:pointer; color:var(--sage-dk); }
+  .calf button i{ width:.7rem; height:.7rem; border-radius:50%; background:var(--c); }
+  .calf button.off{ opacity:.45; text-decoration:line-through; } .calf button.off i{ background:transparent; border:2px solid var(--c); box-sizing:border-box; }
   .ev .a a, .ev .a button{ font-size:.74rem; }
   .none{ padding:.8rem 1rem; font-size:.82rem; color:var(--muted); }
   @media(max-width:700px){ .ev{ grid-template-columns:4.4rem 1fr; } .ev .a{ grid-column:1 / -1; justify-content:flex-start; } }
@@ -79,7 +84,7 @@
 <body>
 <header>
   <h1>Agenda</h1>
-  <p>Marcações da BUK, lidas do Google Calendar da Joana. Só leitura: marcar, mudar ou cancelar continua a ser na BUK.</p>
+  <p>Marcações da BUK e das outras clínicas, lidas dos calendários ligados (Definições → Calendários da Agenda). Só leitura: marcar, mudar ou cancelar continua a ser na BUK ou na clínica.</p>
 </header>
 <main id="root"><div class="msg">A carregar…</div></main>
 
@@ -93,7 +98,7 @@
   await MGMT.requireModule('agenda', 'Agenda');
   const A = window.MGMT_AGENDA;
   const BUK = (window.MGMT_CONFIG || {}).BUK_URL || 'https://buk.pt/joana-teixeira-osteopata/dashboard/calendar/week';
-  const S = { view: localStorage.getItem('mgmt-ag-view') || 'proximos', anchor: A.today(), blocks: localStorage.getItem('mgmt-ag-blocks') !== '0', data: null, err: null, setup: false };
+  const S = { hide: new Set((() => { try { return JSON.parse(localStorage.getItem('mgmt-ag-hide') || '[]'); } catch (e) { return []; } })()), view: localStorage.getItem('mgmt-ag-view') || 'proximos', anchor: A.today(), blocks: localStorage.getItem('mgmt-ag-blocks') !== '0', data: null, err: null, setup: false };
   const canPat = MGMT.canAny(['pacientes', 'pac_diario', 'pac_anamnese']), canNew = MGMT.canAny(['pacientes', 'assimetrias'], 'write'), canSess = MGMT.can('pac_diario', 'write');
   let patients = [];
   if (canPat) { try { const r = await MGMT.sb.from('plg_patients').select('id,name,phone,guardian_contact,guardian_name,birth_date,archived'); patients = r.data || []; } catch (e) { /* sem ligação a fichas */ } }
@@ -125,10 +130,12 @@
   }
   function evRow(ev) {
     const past = ev.end && ev.end < A.nowISO();
-    if (ev.kind === 'block') return `<div class="ev block ${past ? 'past' : ''}" data-u="${esc(ev.uid)}"><div class="t">${ev.allDay ? 'Dia todo' : esc(ev.start.slice(11))}${ev.allDay ? '' : `<small>até ${esc(ev.end.slice(11))}</small>`}</div><div class="w">${esc(ev.title || 'Bloqueio')}</div></div>`;
+    const cs = ev.color ? ` style="box-shadow:inset 4px 0 0 ${esc(ev.color)}"` : '';
+    const cb = S.multi && ev.calName ? `<span class="cal" style="--c:${esc(ev.color || '#888')}">${esc(ev.calName)}</span>` : '';
+    if (ev.kind === 'block') return `<div class="ev block ${past ? 'past' : ''}"${cs} data-u="${esc(ev.uid)}"><div class="t">${ev.allDay ? 'Dia todo' : esc(ev.start.slice(11))}${ev.allDay ? '' : `<small>até ${esc(ev.end.slice(11))}</small>`}</div><div class="w">${esc(ev.title || 'Bloqueio')}${cb}</div></div>`;
     const sv = ev.service ? `<span class="sv ${ev.ped ? 'ped' : 'adu'}">${esc(ev.service)}</span>` : '';
-    return `<div class="ev ${past ? 'past' : ''}" data-u="${esc(ev.uid)}"><div class="t">${esc(ev.start.slice(11))}<small>até ${esc(ev.end.slice(11))}</small></div>
-      <div class="w"><b>${esc(ev.name || ev.title)}</b>${sv}
+    return `<div class="ev ${past ? 'past' : ''}"${cs} data-u="${esc(ev.uid)}"><div class="t">${esc(ev.start.slice(11))}<small>até ${esc(ev.end.slice(11))}</small></div>
+      <div class="w"><b>${esc(ev.name || ev.title)}</b>${sv}${cb}
         <div class="meta">${ev.patient ? `ficha: ${esc(ev.patient.name)}${ev.patient.age ? ' · ' + esc(ev.patient.age) : ''}` : (canPat ? '<span style="color:#9AA7A1">sem ficha associada</span>' : '')}${ev.notes ? ` · 📝 ${esc(ev.notes)}` : ''}${ev.dups.length ? ` · também no calendário: ${esc(ev.dups.join(', '))}` : ''}</div></div>
       <div class="a">${rowActions(ev)}</div></div>`;
   }
@@ -139,12 +146,14 @@
     if (S.err) {
       body = S.setup ? `<div class="setup"><b>A agenda ainda não está ligada.</b>
         ${MGMT.access && MGMT.access.admin ? `<ol><li>No <b>Google Calendar</b> da Joana (o que está sincronizado com a BUK): ⚙ Definições → escolher o calendário → <b>Integrar calendário</b> → copiar o <b>Endereço secreto no formato iCal</b>.</li>
-        <li>No <b>Supabase</b>: Edge Functions → <b>Secrets</b> → novo secret <code>GCAL_ICS_URL</code> com esse endereço.</li>
+        <li>Em <a href="../Definicoes/#calendarios"><b>Definições → Calendários da Agenda</b></a>: <b>＋ Novo calendário</b>, colar o endereço, escolher nome e cor. Podes juntar os calendários das outras clínicas da mesma forma.</li>
         <li>Publicar a função <code>osteo-agenda</code> (ver LEIA-ME → Agenda) e voltar a esta página.</li></ol>
         <p style="margin:0;color:var(--muted);font-size:.8rem">O endereço secreto dá acesso ao calendário inteiro: fica só no Supabase, nunca no site nem no GitHub.</p>` : '<p>Pede à administradora para ligar a agenda.</p>'}</div>`
         : `<div class="msg err">Não foi possível ler a agenda: ${esc(S.err)}</div>`;
     } else if (S.data) {
-      const evs = A.classify(S.data.events, patients);
+      const cals = S.data.calendars || [], multi = cals.length > 1;
+      const evs = A.classify(S.data.events.filter(e => !S.hide.has(String(e.cal))), patients, cals);
+      S.multi = multi;
       const byDay = d => evs.filter(e => e.date === d && (S.blocks || e.kind === 'booking'));
       const bookings = evs.filter(e => e.kind === 'booking');
       const kp = `<div class="kpis"><div class="kpi"><b>${bookings.length}</b><span>consultas ${S.view === 'proximos' ? 'nos próximos dias' : S.view === 'semana' ? 'nesta semana' : 'neste dia'}</span></div>
@@ -159,7 +168,7 @@
         body = kp + `<p class="wk-note">No telemóvel a semana aparece em lista:</p>
           <div class="wk" style="--n:${show.length};--hh:${HH}px"><div class="wk-h"><div></div>${show.map(d => `<div class="${d === today ? 'today' : ''}">${esc(A.wd(d))}<b>${esc(A.fmtShort(d))}</b>${(n => n + (n === 1 ? ' consulta' : ' consultas'))(byDay(d).filter(e => e.kind === 'booking').length)}</div>`).join('')}</div>
           <div class="wk-b"><div class="hours">${Array.from({ length: h1 - h0 }, (_, i) => `<div>${String(h0 + i).padStart(2, '0')}:00</div>`).join('')}</div>
-          ${show.map(d => `<div class="col ${d === today ? 'today' : ''}" style="height:${(h1 - h0) * HH}px">${byDay(d).filter(e => !e.allDay).map(e => `<div class="gev ${e.kind} ${e.ped ? 'ped' : ''}" data-u="${esc(e.uid)}" style="top:${top(e.start.slice(11))}px;height:${Math.max(18, top(e.end.slice(11)) - top(e.start.slice(11)) - 2)}px" title="${esc(e.start.slice(11) + ' ' + (e.name || e.title))}"><b>${esc(e.start.slice(11))} ${esc(e.name || e.title)}</b>${e.service ? esc(e.service) : ''}</div>`).join('')}
+          ${show.map(d => `<div class="col ${d === today ? 'today' : ''}" style="height:${(h1 - h0) * HH}px">${byDay(d).filter(e => !e.allDay).map(e => `<div class="gev ${e.kind} ${e.ped ? 'ped' : ''}" data-u="${esc(e.uid)}" style="${e.color ? `border-left:4px solid ${esc(e.color)};` : ''}top:${top(e.start.slice(11))}px;height:${Math.max(18, top(e.end.slice(11)) - top(e.start.slice(11)) - 2)}px" title="${esc(e.start.slice(11) + ' ' + (e.name || e.title))}"><b>${esc(e.start.slice(11))} ${esc(e.name || e.title)}</b>${e.service ? esc(e.service) : ''}</div>`).join('')}
             ${d === today && nowM > h0 * 60 && nowM < h1 * 60 ? `<div class="now" style="top:${(nowM - h0 * 60) / 60 * HH}px"></div>` : ''}</div>`).join('')}</div></div>
           <div class="wk-list">${show.map(d => dayBlock(d, byDay(d))).join('')}</div>`;
       } else {
@@ -171,7 +180,8 @@
         <div class="nav"><button data-n="-1" aria-label="Anterior">‹</button><button data-n="0">Hoje</button><button data-n="1" aria-label="Seguinte">›</button><span class="range">${esc(title)}</span></div>
         <div class="sp"><label class="chk"><input type="checkbox" id="blk" ${S.blocks ? 'checked' : ''}> Bloqueios</label>
           <button class="btn ghost sm" id="rf">↻ Atualizar</button><a class="btn-buk" href="${esc(BUK)}" target="_blank" rel="noopener" title="Abrir a agenda na buk.pt (nova janela)"><img src="https://www.google.com/s2/favicons?domain=buk.pt&amp;sz=64" alt="" width="18" height="18" onerror="this.remove()">Abrir na BUK ↗</a>
-          ${S.data ? `<span class="upd">atualizado às ${new Date(S.data.fetchedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>` : ''}</div></div>${body}`;
+          ${MGMT.access && MGMT.access.admin ? '<a class="btn ghost sm" href="../Definicoes/#calendarios" title="Calendários que alimentam a Agenda">⚙ Calendários</a>' : ''}
+          ${S.data ? `<span class="upd">atualizado às ${new Date(S.data.fetchedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</span>` : ''}</div></div>${calBar()}${body}`;
     root.querySelectorAll('.seg button').forEach(b => b.onclick = () => { S.view = b.dataset.v; localStorage.setItem('mgmt-ag-view', S.view); load(); });
     root.querySelectorAll('.nav button').forEach(b => b.onclick = () => {
       const n = +b.dataset.n;
@@ -183,8 +193,16 @@
     });
     $('#blk').onchange = e => { S.blocks = e.target.checked; localStorage.setItem('mgmt-ag-blocks', S.blocks ? '1' : '0'); render(); };
     $('#rf').onclick = () => { A.clearCache(); load(); };
+    root.querySelectorAll('.calf button').forEach(b => b.onclick = () => { const id = b.dataset.c; S.hide.has(id) ? S.hide.delete(id) : S.hide.add(id); try { localStorage.setItem('mgmt-ag-hide', JSON.stringify([...S.hide])); } catch (e) { /* sem armazenamento */ } render(); });
     root.querySelectorAll('.gev').forEach(g => g.onclick = () => detail(g.dataset.u));
     const wl = root.querySelector('.wk-list'); if (wl) wl.style.display = matchMedia('(max-width:760px)').matches ? '' : 'none';
+  }
+  function calBar() {
+    if (!S.data) return '';
+    const cals = S.data.calendars || [], f = S.data.failed || [];
+    const warn = f.length ? `<div class="msg err" style="margin-bottom:.7rem">Não consegui ler: ${esc(f.join(', '))}. ${MGMT.access && MGMT.access.admin ? 'Confirma o link em <a href="../Definicoes/#calendarios">Definições → Calendários da Agenda</a>.' : ''}</div>` : '';
+    if (cals.length < 2) return warn;
+    return warn + `<div class="calf" role="group" aria-label="Calendários">${cals.map(c => `<button type="button" data-c="${esc(c.id)}" class="${S.hide.has(String(c.id)) ? 'off' : ''}" style="--c:${esc(c.color)}" aria-pressed="${!S.hide.has(String(c.id))}"><i></i>${esc(c.name)}</button>`).join('')}</div>`;
   }
   function dayBlock(d, list) {
     const n = list.filter(e => e.kind === 'booking').length;
@@ -192,7 +210,7 @@
       ${list.length ? list.map(evRow).join('') : '<div class="none">Nada marcado.</div>'}</section>`;
   }
   function detail(uid) {
-    const ev = A.classify(S.data.events, patients).find(e => e.uid === uid); if (!ev) return;
+    const ev = A.classify(S.data.events, patients, S.data.calendars).find(e => e.uid === uid); if (!ev) return;
     const bg = document.createElement('div'); bg.className = 'modal-bg';
     bg.innerHTML = `<div class="modal"><h3>${esc(ev.name || ev.title || 'Evento')}</h3>
       <dl><dt>Quando</dt><dd>${esc(A.fmtDay(ev.date, true))}, ${ev.allDay ? 'dia todo' : esc(ev.start.slice(11)) + '–' + esc(ev.end.slice(11))}</dd>

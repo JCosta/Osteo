@@ -69,6 +69,21 @@
   .c-form{ border:1px dashed var(--sky); border-radius:12px; padding:1rem; margin-top:1rem; background:#FAFBF7; }
   .c-empty{ font-size:.82rem; opacity:.65; padding:.6rem 0; }
   .msg{ max-width:520px; margin:2rem auto; text-align:center; background:var(--paper); padding:1.5rem; border-radius:16px; box-shadow:var(--shadow); font-size:.9rem; }
+  .k-list{ display:flex; flex-direction:column; gap:.5rem; margin-top:.9rem; }
+  .k-row{ display:grid; grid-template-columns:auto 1fr auto; gap:.8rem; align-items:center; padding:.7rem .85rem; border:1px solid #E3E8E5; border-radius:12px; background:#fff; }
+  .k-row.off{ opacity:.6; } .k-dot{ width:1rem; height:1rem; border-radius:50%; }
+  .k-sub{ font-size:.76rem; color:#7A8781; margin-top:.15rem; overflow-wrap:anywhere; } .k-sub code{ font-size:.72rem; }
+  .k-tag{ font-size:.66rem; background:#EEF1EF; border-radius:999px; padding:.05rem .45rem; }
+  .k-act{ display:flex; gap:.35rem; flex-wrap:wrap; justify-content:flex-end; }
+  .k-test{ font-size:.76rem; margin-top:.2rem; } .k-test.ok{ color:#2E7D52; } .k-test.err{ color:#B3412E; }
+  .k-sel{ padding:.62rem .75rem; border:1px solid var(--sky); border-radius:10px; background:var(--cream); font-family:inherit; font-size:.88rem; color:var(--sage-dk); }
+  .k-lbl{ display:block; font-size:.85rem; margin-bottom:.35rem; }
+  .k-colors{ display:flex; gap:.45rem; align-items:center; flex-wrap:wrap; }
+  .k-sw{ width:2rem; height:2rem; border-radius:50%; border:3px solid #fff; box-shadow:0 0 0 1px #D5DCD8; cursor:pointer; padding:0; }
+  .k-sw.on{ box-shadow:0 0 0 2px var(--sage-dk); }
+  .k-colors input[type=color]{ width:2.4rem; height:2rem; border:1px solid #D5DCD8; border-radius:8px; padding:0 .1rem; background:#fff; cursor:pointer; }
+  .k-chk{ display:flex !important; flex-direction:row !important; align-items:center; gap:.5rem; }
+  @media(max-width:640px){ .k-row{ grid-template-columns:auto 1fr; } .k-act{ grid-column:1 / -1; justify-content:flex-start; } }
 </style>
 <link rel="stylesheet" href="../shared/theme.css">
 <script src="../shared/monitor.js"></script>
@@ -276,6 +291,88 @@
   try { await loadTpl(); renderTpl(); }
   catch (err){ tbox.innerHTML = `<div class="panel"><h2>Modelos de texto</h2><p class="hint" style="color:var(--red)">Não consegui ler os modelos: ${esc(err.message)}${/osteo_templates|does not exist|schema cache/i.test(err.message) ? '<br>Falta correr a migração <code>2026-12-02-pacientes.sql</code> no Supabase.' : ''}</p></div>`; }
   if (location.hash === '#modelos') setTimeout(() => tbox.scrollIntoView({ behavior: 'smooth' }), 100);
+
+  /* ---- Calendários da Agenda (só administradora): links iCal, nome, cor e tipo ---- */
+  if (MGMT.access && MGMT.access.admin) {
+    const kbox = document.createElement('section');
+    kbox.className = 'contacts'; kbox.id = 'calendarios';
+    tbox.after(kbox);
+    const COLORS = ['#3F6B5A', '#2F6FDE', '#C0604A', '#D9A21B', '#8E5BB5', '#1E9AA6', '#D0517E', '#6B7A72'];
+    const KINDS = { buk: 'BUK — consultas pelo serviço; o resto são bloqueios', consultas: 'Cada evento é uma consulta (nome do paciente no título)', bloqueios: 'Só ocupado (não mostra como consultas)' };
+    let cals = [];
+    const mask = u => { try { const x = new URL(u.replace(/^webcal:/i, 'https:')); return x.host + '/…' + u.slice(-6); } catch (e) { return '…' + u.slice(-6); } };
+    async function loadCal(){ const { data, error } = await MGMT.sb.from('osteo_calendars').select('*').order('sort').order('name'); if (error) throw new Error(error.message); cals = data || []; }
+    async function testCal(v){
+      const { data, error } = await MGMT.sb.functions.invoke('osteo-agenda', { body: { test: v } });
+      if (error) { let m = error.message; try { const b = await error.context.json(); m = b.error || m; } catch (e) { /* sem corpo */ } throw new Error(/Failed to send|FunctionsFetch|404/.test(m) ? 'a função osteo-agenda não respondeu — confirma que está publicada (LEIA-ME → Agenda)' : m); }
+      if (!data.ok) throw new Error(data.error || 'não foi possível ler');
+      return data;
+    }
+    function renderCal(){
+      kbox.innerHTML = `<div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap">
+          <div><h2>Calendários da Agenda</h2><p class="hint" style="margin:0">Os calendários que aparecem na <a href="../Agenda/">Agenda</a>: o da BUK e os das outras clínicas. Cola o <b>link iCal</b> (no Google Calendar: Definições do calendário → Integrar calendário → <i>Endereço secreto no formato iCal</i>; no Outlook: Calendário partilhado → <i>Publicar</i> → link ICS). O link dá acesso ao calendário: só tu o vês aqui.</p></div>
+          <div><button class="btn" id="k-new" type="button">＋ Novo calendário</button></div>
+        </div>
+        <div id="k-form-slot"></div>
+        ${cals.length ? `<div class="k-list">${cals.map(c => `<div class="k-row ${c.active ? '' : 'off'}">
+            <span class="k-dot" style="background:${esc(c.color)}"></span>
+            <div class="k-main"><b>${esc(c.name)}</b>${c.active ? '' : ' <span class="k-tag">desligado</span>'}<div class="k-sub">${esc(KINDS[c.kind] || c.kind)} · <code>${esc(mask(c.ics_url))}</code></div><div class="k-test" data-kt="${esc(c.id)}"></div></div>
+            <div class="k-act"><button class="btn ghost sm" data-kx="${esc(c.id)}" type="button">Testar</button><button class="btn ghost sm" data-ke="${esc(c.id)}" type="button">Editar</button><button class="btn danger sm" data-kd="${esc(c.id)}" type="button">Remover</button></div>
+          </div>`).join('')}</div>` : '<div class="c-empty">Ainda sem calendários. Enquanto não houver nenhum aqui, a Agenda usa o secret <code>GCAL_ICS_URL</code> do Supabase, se existir.</div>'}
+      </div>`;
+      kbox.querySelector('#k-new').onclick = () => calForm(null);
+      kbox.querySelectorAll('[data-ke]').forEach(b => b.onclick = () => calForm(cals.find(c => c.id === b.dataset.ke)));
+      kbox.querySelectorAll('[data-kx]').forEach(b => b.onclick = async () => {
+        const out = kbox.querySelector(`[data-kt="${b.dataset.kx}"]`); out.className = 'k-test'; out.textContent = 'A testar…';
+        try { const r = await testCal(b.dataset.kx); out.className = 'k-test ok'; out.textContent = `✓ Ligado${r.name ? ' (' + r.name + ')' : ''} — ${r.events} eventos nos próximos 30 dias.`; }
+        catch (e) { out.className = 'k-test err'; out.textContent = '✗ ' + e.message; }
+      });
+      kbox.querySelectorAll('[data-kd]').forEach(b => b.onclick = async () => {
+        const c = cals.find(x => x.id === b.dataset.kd);
+        if (!confirm(`Remover o calendário “${c.name}” da Agenda? (O calendário original não é apagado.)`)) return;
+        const { error } = await MGMT.sb.from('osteo_calendars').delete().eq('id', c.id);
+        if (error) return alert(error.message);
+        await loadCal(); renderCal();
+      });
+    }
+    function calForm(c){
+      const slot = kbox.querySelector('#k-form-slot');
+      const col = c ? c.color : COLORS[cals.length % COLORS.length];
+      slot.innerHTML = `<form class="c-form" id="kf"><div class="grid">
+          <label>Nome<input name="name" required maxlength="60" placeholder="ex.: BUK · Fraião, Clipharma" value="${esc(c ? c.name : '')}"></label>
+          <label>Tipo<select name="kind" class="k-sel">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}" ${(c ? c.kind : (cals.length ? 'consultas' : 'buk')) === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+          <label class="full">Link iCal${c ? ' <span class="hint" style="display:inline">(deixa vazio para manter o atual)</span>' : ''}<input name="ics_url" ${c ? '' : 'required'} maxlength="2000" autocomplete="off" spellcheck="false" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"></label>
+          <div class="full"><span class="k-lbl">Cor</span><div class="k-colors">${COLORS.map(x => `<button type="button" class="k-sw ${x.toLowerCase() === col.toLowerCase() ? 'on' : ''}" data-col="${x}" style="background:${x}" aria-label="Cor ${x}"></button>`).join('')}<input type="color" name="color" value="${esc(col)}" title="Outra cor"></div></div>
+          <label class="k-chk full"><input type="checkbox" name="active" ${!c || c.active ? 'checked' : ''}> Mostrar na Agenda</label>
+        </div>
+        <div class="actions"><span class="status" id="kst"></span><button class="btn ghost" type="button" id="k-cancel">Cancelar</button><button class="btn" type="submit">${c ? 'Guardar' : 'Adicionar e testar'}</button></div></form>`;
+      const f = slot.querySelector('#kf');
+      f.querySelectorAll('.k-sw').forEach(b => b.onclick = () => { f.color.value = b.dataset.col; f.querySelectorAll('.k-sw').forEach(x => x.classList.toggle('on', x === b)); });
+      f.color.oninput = () => f.querySelectorAll('.k-sw').forEach(x => x.classList.toggle('on', x.dataset.col.toLowerCase() === f.color.value.toLowerCase()));
+      slot.querySelector('#k-cancel').onclick = () => { slot.innerHTML = ''; };
+      f.name.focus();
+      f.onsubmit = async e => {
+        e.preventDefault();
+        const st = slot.querySelector('#kst'), url = f.ics_url.value.trim();
+        const v = { name: f.name.value.trim(), kind: f.kind.value, color: f.color.value, active: f.active.checked };
+        if (url) {
+          if (!/^(https|webcal):\/\//i.test(url)) { st.className = 'status err'; st.textContent = 'O link tem de começar por https:// ou webcal://'; return; }
+          v.ics_url = url;
+          st.className = 'status'; st.textContent = 'A testar o link…';
+          try { const r = await testCal(url); st.textContent = `✓ ${r.events} eventos nos próximos 30 dias. A guardar…`; }
+          catch (er) { if (!confirm(`Não consegui ler este link (${er.message}). Guardar mesmo assim?`)) { st.className = 'status err'; st.textContent = '✗ ' + er.message; return; } }
+        }
+        v.sort = c ? c.sort : cals.length;
+        const { error } = c ? await MGMT.sb.from('osteo_calendars').update(v).eq('id', c.id) : await MGMT.sb.from('osteo_calendars').insert(v);
+        if (error) { st.className = 'status err'; st.textContent = /osteo_calendars|does not exist|schema cache/i.test(error.message) ? 'Falta correr a migração 2026-12-22-calendarios.sql no Supabase.' : error.message; return; }
+        await loadCal(); renderCal();
+      };
+    }
+    try { await loadCal(); renderCal(); }
+    catch (err){ kbox.innerHTML = `<div class="panel"><h2>Calendários da Agenda</h2><p class="hint" style="color:var(--red)">Não consegui ler os calendários: ${esc(err.message)}${/osteo_calendars|does not exist|schema cache/i.test(err.message) ? '<br>Falta correr a migração <code>2026-12-22-calendarios.sql</code> no Supabase.' : ''}</p></div>`; }
+    if (location.hash === '#calendarios') setTimeout(() => kbox.scrollIntoView({ behavior: 'smooth' }), 150);
+  }
 
   form.addEventListener('submit', async e => {
     e.preventDefault();

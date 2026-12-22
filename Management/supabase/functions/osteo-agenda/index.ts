@@ -4,14 +4,17 @@
 // (nunca chega ao browser) e devolve só os eventos do intervalo pedido, a quem
 // tem o módulo "Agenda".
 //
+// Calendários: definidos na gestão (Definições → Calendários da Agenda, tabela
+// osteo_calendars, só a administradora vê os links). Se a tabela estiver vazia,
+// usa o secret GCAL_ICS_URL (vários: separar por vírgulas).
 // Secrets (Edge Functions → Secrets):
-//   GCAL_ICS_URL   endereço secreto no formato iCal (Google Calendar → Definições
-//                  do calendário → Integrar calendário). Vários: separar por vírgulas.
+//   GCAL_ICS_URL   opcional (ver acima)
 //   AGENDA_TZ      opcional, por omissão Europe/Lisbon
 //   ALLOWED_ORIGIN opcional, por omissão https://osteojoana.bistrobit.fyi
 //
 // Pedido: POST { from: "AAAA-MM-DD", to: "AAAA-MM-DD" }  (no máximo 62 dias)
-// Resposta: { events: [{ uid, start, end, allDay, title, description, location, cal }], tz, fetchedAt }
+// Resposta: { events: [{ uid, start, end, allDay, title, description, location, cal }], calendars: [{ id, name, color, kind }], tz, fetchedAt }
+// Teste (só administradora): POST { test: "<link iCal>" } ou { test: "<id do calendário>" } → { ok, events, name }
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { eventsBetween } from "./ics.ts";
@@ -38,7 +41,24 @@ function json(body: unknown, status: number, origin: string | null) {
 }
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+type Cal = { id: string; name: string; color: string; kind: string; url: string };
+const normUrl = (u: string) => u.trim().replace(/^webcal:\/\//i, "https://");
+function admin() {
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  return key ? createClient(Deno.env.get("SUPABASE_URL")!, key, { auth: { persistSession: false } }) : null;
+}
+async function calendars(): Promise<Cal[]> {
+  const a = admin();
+  if (a) {
+    const { data, error } = await a.from("osteo_calendars").select("id,name,color,kind,ics_url,sort").eq("active", true).order("sort").order("name");
+    if (!error && data && data.length) return data.map((c) => ({ id: c.id, name: c.name, color: c.color, kind: c.kind, url: normUrl(c.ics_url) }));
+  }
+  return (Deno.env.get("GCAL_ICS_URL") ?? "").split(",").map((s) => s.trim()).filter(Boolean)
+    .map((u, i) => ({ id: "secret-" + i, name: i ? `Calendário ${i + 1}` : "Agenda", color: "#3F6B5A", kind: "buk", url: normUrl(u) }));
+}
+
 async function fetchIcs(url: string): Promise<string> {
+  if (!/^https:\/\//i.test(url)) throw new Error("O link do calendário tem de começar por https:// (ou webcal://).");
   const c = cache.get(url);
   if (c && Date.now() - c.at < CACHE_MS) return c.text;
   const r = await fetch(url, { headers: { "Accept": "text/calendar" } });
@@ -62,22 +82,39 @@ Deno.serve(async (req) => {
   if (!allowed) return json({ error: "Sem acesso à agenda." }, 403, origin);
 
   // 2) Intervalo
-  let b: { from?: string; to?: string };
+  let b: { from?: string; to?: string; test?: string };
   try { b = await req.json(); } catch { return json({ error: "Pedido inválido." }, 400, origin); }
+
+  // Teste de um link (Definições → Calendários): só a administradora
+  if (b.test) {
+    const adm = await sb.rpc("osteo_is_admin");
+    if (adm.error || adm.data !== true) return json({ error: "Só a administradora pode testar calendários." }, 403, origin);
+    let url = String(b.test);
+    if (!/^(https|webcal):\/\//i.test(url)) { const c = (await calendars()).find((x) => x.id === url); if (!c) return json({ error: "Calendário não encontrado." }, 404, origin); url = c.url; }
+    try {
+      const text = await fetchIcs(normUrl(url));
+      const t = new Date(), iso = (d: Date) => d.toISOString().slice(0, 10);
+      const evs = eventsBetween(text, iso(t), iso(new Date(t.getTime() + 30 * 86400000)), TZ);
+      const name = (text.match(/^X-WR-CALNAME:(.*)$/m) || [])[1]?.trim() || "";
+      return json({ ok: true, events: evs.length, name }, 200, origin);
+    } catch (e) { return json({ ok: false, error: (e as Error).message }, 200, origin); }
+  }
   const from = String(b.from || ""), to = String(b.to || "");
   if (!ISO.test(from) || !ISO.test(to) || to < from) return json({ error: "Datas inválidas." }, 400, origin);
   if ((Date.parse(to) - Date.parse(from)) / 86400000 > 62) return json({ error: "No máximo 62 dias de cada vez." }, 400, origin);
 
   // 3) Calendários
-  const urls = (Deno.env.get("GCAL_ICS_URL") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (!urls.length) return json({ error: "A agenda ainda não está ligada: falta o secret GCAL_ICS_URL no Supabase (ver LEIA-ME → Agenda).", setup: true }, 503, origin);
+  const cals = await calendars();
+  if (!cals.length) return json({ error: "A agenda ainda não tem calendários: junta um em Definições → Calendários da Agenda.", setup: true }, 503, origin);
   try {
-    const all = [];
-    for (const [i, url] of urls.entries()) {
-      for (const e of eventsBetween(await fetchIcs(url), from, to, TZ)) all.push({ ...e, cal: i });
-    }
+    const all = [], failed: string[] = [];
+    await Promise.all(cals.map(async (c) => {
+      try { for (const e of eventsBetween(await fetchIcs(c.url), from, to, TZ)) all.push({ ...e, cal: c.id }); }
+      catch (e) { console.error("osteo-agenda", c.name, (e as Error).message); failed.push(c.name); }
+    }));
+    if (failed.length === cals.length) throw new Error(`Não foi possível ler ${cals.length > 1 ? "nenhum calendário" : "o calendário"} — confirma o link em Definições → Calendários da Agenda.`);
     all.sort((x, y) => x.start.localeCompare(y.start));
-    return json({ events: all, tz: TZ, fetchedAt: new Date().toISOString() }, 200, origin);
+    return json({ events: all, calendars: cals.map(({ url: _u, ...c }) => c), failed, tz: TZ, fetchedAt: new Date().toISOString() }, 200, origin);
   } catch (e) {
     console.error("osteo-agenda", e);
     return json({ error: (e as Error).message || "Não foi possível ler o calendário." }, 502, origin);

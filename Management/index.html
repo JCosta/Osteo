@@ -205,8 +205,8 @@
     try {
       let pats = [];
       if (MGMT.canAny(['pacientes', 'pac_diario'])) { try { pats = (await MGMT.sb.from('plg_patients').select('id,name,phone,guardian_contact,guardian_name,birth_date,archived')).data || []; } catch (e) { /* sem fichas */ } }
-      const d = await A.fetch(t, nxt), evs = A.classify(d.events, pats).filter(e => e.kind === 'booking'), now = A.nowISO();
-      const day = (iso, lbl) => { const l = evs.filter(e => e.date === iso); return `<div class="ag-d"><b>${lbl}</b> <span>${l.length ? l.length + (l.length === 1 ? ' consulta' : ' consultas') : 'sem consultas'}</span>${l.length ? '<ul>' + l.map(e => `<li class="${e.end < now ? 'past' : ''}"><span class="h">${e2(e.start.slice(11))}</span> ${e.patient ? `<a href="Pacientes/ficha.html?id=${encodeURIComponent(e.patient.id)}">${e2(e.name || e.patient.name)}</a>` : e2(e.name || e.title)} <small>${e2(e.service)}</small></li>`).join('') + '</ul>' : ''}</div>`; };
+      const d = await A.fetch(t, nxt), evs = A.classify(d.events, pats, d.calendars).filter(e => e.kind === 'booking'), now = A.nowISO();
+      const day = (iso, lbl) => { const l = evs.filter(e => e.date === iso); return `<div class="ag-d"><b>${lbl}</b> <span>${l.length ? l.length + (l.length === 1 ? ' consulta' : ' consultas') : 'sem consultas'}</span>${l.length ? '<ul>' + l.map(e => `<li class="${e.end < now ? 'past' : ''}"><span class="h"${e.color ? ` style="box-shadow:inset 3px 0 0 ${e2(e.color)};padding-left:.4rem"` : ''}>${e2(e.start.slice(11))}</span> ${e.patient ? `<a href="Pacientes/ficha.html?id=${encodeURIComponent(e.patient.id)}">${e2(e.name || e.patient.name)}</a>` : e2(e.name || e.title)} <small>${e2(e.service)}</small></li>`).join('') + '</ul>' : ''}</div>`; };
       box.innerHTML = day(t, 'Hoje') + day(nxt, A.fmtDay(nxt).replace(/^Amanhã · /, 'Amanhã, '));
     } catch (e) {
       box.innerHTML = `<p>${e.setup ? 'A agenda ainda não está ligada ao calendário (ver LEIA-ME → Agenda).' : 'Não foi possível ler a agenda agora.'}</p>`;

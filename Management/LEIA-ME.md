@@ -228,9 +228,16 @@ A BUK sincroniza as marcações com o **Google Calendar** da Joana. A gestão l�
 - **Ligação marcação ↔ ficha:** primeiro pelo **telefone** (últimos 9 dígitos, em *Telefone* ou *Contacto do EE*), depois pelo **nome** (só se houver uma única ficha com esse nome). Quando o nome na BUK é o do pai/mãe e não há telefone na ficha, a ligação não se faz — basta pôr o telefone na ficha.
 - **Quem vê:** só quem tem o módulo *Agenda* (Utilizadores). Atenção: aparecem **todos** os eventos desse calendário — se lá houver eventos pessoais, também aparecem como bloqueios.
 
+**Vários calendários (BUK + outras clínicas):** em **Definições → Calendários da Agenda** (só a administradora) juntas cada calendário com **nome**, **link iCal**, **cor** e **tipo**:
+- *BUK* — consultas reconhecidas pelo serviço; o resto são bloqueios.
+- *Cada evento é uma consulta* — para o calendário de outra clínica onde cada evento é um paciente.
+- *Só ocupado* — mostra o tempo como bloqueado.
+
+Botão **Testar** para confirmar o link. Na Agenda, cada calendário tem a sua cor e há botões para mostrar/esconder cada um. Um bloqueio da BUK com o nome de outra clínica (ex.: "Clipharma 9–12") deixa de aparecer quando o calendário dessa clínica tem eventos lá dentro. Os links ficam na tabela `osteo_calendars`: só a administradora os vê (a auditoria regista que mudaram, sem o link). Se não houver nenhum calendário definido, a Agenda usa o secret `GCAL_ICS_URL`, se existir.
+
 **Ativar:**
-1. Correr `supabase/migracoes/2026-12-16-agenda.sql` no SQL Editor (antes de integrar o PR). Dá *Agenda: leitura* aos perfis *Osteopata colaboradora* e *Receção / secretariado*.
-2. No Google Calendar (conta ligada à BUK): ⚙ Definições → escolher o calendário onde a BUK escreve → **Integrar calendário** → copiar o **Endereço secreto no formato iCal**.
-3. Supabase → Edge Functions → **Secrets** → novo secret `GCAL_ICS_URL` com esse endereço (vários calendários: separar por vírgulas).
-4. Publicar a Edge Function `osteo-agenda` com os dois ficheiros de `supabase/functions/osteo-agenda/` (`index.ts` e `ics.ts`) — no editor do Supabase, *Deploy new function* → acrescentar o segundo ficheiro; ou `supabase functions deploy osteo-agenda`.
-5. Abrir **Agenda**. Se o endereço for alguma vez partilhado por engano, no Google Calendar há **Repor** — gera um novo (atualizar o secret).
+1. Correr `supabase/migracoes/2026-12-16-agenda.sql` e `supabase/migracoes/2026-12-22-calendarios.sql` no SQL Editor (antes de integrar o PR).
+2. Publicar (ou atualizar) a Edge Function `osteo-agenda` com os dois ficheiros de `supabase/functions/osteo-agenda/` (`index.ts` e `ics.ts`) — no editor do Supabase, abrir a função → colar o `index.ts` novo → *Deploy*; ou `supabase functions deploy osteo-agenda`.
+3. Em cada calendário: no Google Calendar, ⚙ Definições → escolher o calendário → **Integrar calendário** → copiar o **Endereço secreto no formato iCal** (Outlook: Definições → Calendário → Calendários partilhados → *Publicar um calendário* → link ICS).
+4. **Definições → Calendários da Agenda → ＋ Novo calendário**: colar o link, dar nome e cor.
+5. Abrir **Agenda**. Se um link for alguma vez partilhado por engano, no Google Calendar há **Repor** — gera um novo (atualizar em Definições).
